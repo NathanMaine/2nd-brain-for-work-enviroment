@@ -146,9 +146,10 @@ means "not found in the 6 retrieved passages", which can differ from "not in any
 Detection runs automatically whenever a document is added or changes (folder sync or a note),
 if `CONTRADICTION_CHECK_ON_INGEST=true`.
 
-1. Take the first 8 chunks of the new or changed document, using the vectors already stored.
+1. Take the first `CONTRADICTION_MAX_CHUNKS` (8) chunks of the new or changed document, using the vectors already stored.
 2. For each, find the 4 most similar chunks from other documents (`CONTRADICTION_NEIGHBORS`),
-   without reranking. Pairs with similarity under 0.55 are dropped.
+   without reranking. Pairs with similarity under 0.55 are dropped, and so are pairs whose text is
+   identical apart from the title line (a copy or another format of the same file cannot conflict).
 3. Keep the 12 most similar pairs. This cap bounds the cost.
 4. For each pair, ask the chat model whether the two passages make incompatible claims about
    the same subject, such as different dates, owners, numbers, designs or decisions. The prompt

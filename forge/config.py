@@ -112,6 +112,10 @@ def _int_at_least(name: str, default: str, minimum: int) -> int:
 CHAT_PASSAGES = _int_at_least("CHAT_PASSAGES", "12", 1)
 CHAT_MAX_PER_DOCUMENT = _int_at_least("CHAT_MAX_PER_DOCUMENT", "0", 0)
 
+# Conflict check: how many of a document's passages (from the start) are compared with other documents.
+# A larger value reaches conflicts late in long files; model calls per document stay capped at 12 pairs.
+CONTRADICTION_MAX_CHUNKS = _int_at_least("CONTRADICTION_MAX_CHUNKS", "8", 1)
+
 # Search
 SEARCH_DEFAULT_LIMIT = 10
 SEARCH_CANDIDATE_MULTIPLIER = 3

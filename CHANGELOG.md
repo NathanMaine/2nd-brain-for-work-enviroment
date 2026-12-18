@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed (conflict check no longer spends model calls on identical passages)
+
+- Two passages with the same text (a copy of a file, or the same file as .docx and .pdf) cannot disagree, but they were the most similar pairs and could fill the 12 model calls per document. They are now skipped before the model is asked, and the next most similar pairs take their place.
+
+### Added (conflict check can read more of a long document)
+
+- New `CONTRADICTION_MAX_CHUNKS` (default 8, unchanged behaviour). The conflict check compared only the first 8 passages of each document, so the rest of a long document was never compared. A larger value picks the 12 most similar pairs from the whole document, so model calls per document stay capped at 12 and the added cost is local vector searches. It applies to documents checked after the change.
+
 ### Changed (golden scoring: per-unit slashes and old figures named as old)
 
 - A slash unit is read like "per": `$317-$347/month` equals `$317 to $347 a month` (`/mo`, `/yr`, `/day`, `/week`, `/hr` too).

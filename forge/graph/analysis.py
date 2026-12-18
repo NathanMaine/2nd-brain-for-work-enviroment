@@ -465,19 +465,28 @@ def _stale_pairs(targets: list[tuple[str, list]], own: list[dict]) -> list[tuple
     return pairs
 
 
+def _body(text: str, title: str) -> str:
+    """The passage text without its ``"<title> (<entity>)"`` first line, spacing and case ignored."""
+    text = text or ""
+    first, newline, rest = text.partition("\n")
+    if newline and title and first.startswith(f"{title} ("):
+        text = rest
+    return " ".join(text.split()).casefold()
+
+
 async def check_document_contradictions(
     engine,
     document_id: str,
     neighbors: Optional[int] = None,
-    max_chunks: int = 8,
+    max_chunks: Optional[int] = None,
     max_pairs: int = 12,
     min_similarity: float = 0.55,
     stale: frozenset = frozenset(),
 ) -> list[dict]:
     """Check a document's chunks against similar chunks in other documents.
 
-    Cost is bounded: at most *max_chunks* chunks of the document and
-    *max_pairs* LLM calls.  Pairs below *min_similarity* (cosine) are
+    Cost is bounded: at most *max_chunks* chunks of the document (default
+    ``CONTRADICTION_MAX_CHUNKS``) and *max_pairs* LLM calls.  Pairs below *min_similarity* (cosine) are
     skipped because dissimilar passages rarely talk about the same thing.
 
     Edges in *stale* quote text that has since changed, so a conflict they
@@ -487,7 +496,7 @@ async def check_document_contradictions(
     neighbors = neighbors or config.CONTRADICTION_NEIGHBORS
     # Whole documents: fetch and compare in a thread so the server keeps answering.
     every = await asyncio.to_thread(qdrant_client.get_document_chunks, document_id)
-    own = every[:max_chunks]
+    own = every[:config.CONTRADICTION_MAX_CHUNKS if max_chunks is None else max_chunks]
     pairs: list[tuple[float, dict, dict]] = []
     targets = _stale_targets(engine, document_id, stale)
     recheck = await asyncio.to_thread(_stale_pairs, targets, every)
@@ -506,6 +515,9 @@ async def check_document_contradictions(
             if key in seen:
                 continue
             seen.add(key)
+            if _body(chunk["text"], chunk["payload"].get("title", "")) == _body(
+                    hit.get("text", ""), hit.get("title", "")):
+                continue  # the same passage in another file (a copy or another format) cannot conflict
             other = {"id": hit.get("id"), "text": hit.get("text", ""), "payload": {
                 "title": hit.get("title", ""), "source": hit.get("source", ""),
                 "creator": hit.get("expert", ""), "document_id": hit.get("document_id"),
