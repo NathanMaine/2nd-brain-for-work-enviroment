@@ -179,7 +179,15 @@ def test_relative_links_resolve(md, target):
         assert anchor in _anchors(dest), f"{md.relative_to(ROOT)}: anchor #{anchor} not in {dest.name}"
 
 
+# Docs that a copy of the repository keeps private and the README does not link, one file name per line.
+# The file is optional and absent from the public copy.
+_INTERNAL_LIST = ROOT / "tests" / "internal_docs.txt"
+INTERNAL_DOCS = set(_INTERNAL_LIST.read_text().split()) if _INTERNAL_LIST.exists() else set()
+
+
 def test_readme_indexes_every_doc():
     readme = _read("README.md")
     for doc in DOCS.glob("*.md"):
+        if doc.name in INTERNAL_DOCS:
+            continue
         assert f"(docs/{doc.name})" in readme, f"README.md does not link docs/{doc.name}"
