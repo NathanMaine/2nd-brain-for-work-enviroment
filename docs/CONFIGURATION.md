@@ -22,6 +22,7 @@ Boolean values accept `true/false`, `1/0`, `yes/no`, `on/off` (case-insensitive)
 | `CHAT_MAX_PER_DOCUMENT` | `0` | The most passages from one file in a chat answer's context (0 = no cap; the `.docx` and `.pdf` of a file count as one). It stops one spreadsheet or register filling the prompt. Off by default: on the same set it did not raise how many figures reached the model once 12 or more passages were shown. |
 | `CONTRADICTION_CHECK_BACKGROUND` | `true` | Run those folder checks after the sync, one document at a time, saving progress after each, instead of inside the sync. A sync then finishes after ingesting and waits for at most one document's check; `false` runs them inside the sync and returns the conflicts in its response. See [OPERATIONS.md](OPERATIONS.md#contradiction-checks). |
 | `CONTRADICTION_NEIGHBORS` | `4` | Similar passages from other documents compared per passage. |
+| `CONTRADICTION_MAX_CHUNKS` | `8` | How many passages from the start of a document the conflict check compares with other documents. Raise it (for example `40`) so conflicts late in long files are found; model calls per document stay capped at 12 pairs, the extra cost is local vector searches. Applies to checks run after the change. |
 
 ## AI backend and credentials
 

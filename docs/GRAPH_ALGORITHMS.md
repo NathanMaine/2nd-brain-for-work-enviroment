@@ -57,8 +57,9 @@ Two sources of contradictions:
 
 **Between documents (claim level).** When a document or note is added or changes:
 
-1. Each of its first 8 passages is compared with the `CONTRADICTION_NEIGHBORS` (4) most similar
-   passages from other documents (cosine similarity at least 0.55).
+1. Each of its first `CONTRADICTION_MAX_CHUNKS` (8) passages is compared with the `CONTRADICTION_NEIGHBORS` (4) most similar
+   passages from other documents (cosine similarity at least 0.55). A pair whose text is identical
+   apart from the title line is skipped, so copies do not use up the 12 model calls.
 2. Up to 12 of the most similar pairs are sent to the LLM, which decides whether they make
    incompatible claims about the same subject (dates, owners, numbers, designs, decisions).
    Added detail or different emphasis is not a conflict.
