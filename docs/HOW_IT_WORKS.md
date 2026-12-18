@@ -47,7 +47,7 @@ Your chat client sends a normal question; the system retrieves, answers and chec
 
 1. **Input rails.** The last user message is checked for prompt-injection phrases (blocked with
    HTTP 403). The text is otherwise passed on as written ([Guardrails](#guardrails)).
-2. **Retrieve.** One hybrid search for the cleaned question, top 8 passages
+2. **Retrieve.** One hybrid search for the cleaned question, top 12 passages (`CHAT_PASSAGES`)
    ([Search](#search) describes the pipeline).
 3. **Build context.** The passages and a graph summary are assembled within a 4,000-token
    budget:

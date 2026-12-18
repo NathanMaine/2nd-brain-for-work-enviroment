@@ -253,3 +253,53 @@ class TestNewestDocumentFirst:
         assert seen["order"][0] == "releases/v1.12.pdf"
         footer = resp.json()["choices"][0]["message"]["content"].split("[Sources]")[1]
         assert footer.index("releases/v1.12.pdf") < footer.index("notes/old.md")
+
+
+class TestChatPassageCount:
+    def _ask(self, client):
+        mock = AsyncMock(return_value=[{"expert": "g", "title": "T", "source": "a.md", "text": "x", "score": 0.9}])
+
+        async def fake_context(**kwargs):
+            return LayeredContext(query="q", layer_2="")
+        with patch("forge.core.retrieval.hybrid_search", mock), \
+             patch("forge.layers.engine.get_context", side_effect=fake_context), \
+             patch("forge.core.llm_client.chat_completion", new_callable=AsyncMock, return_value=_llm_response()):
+            client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "q"}]})
+        return [c for c in mock.call_args_list if c.kwargs.get("strict")]
+
+    def test_chat_asks_for_the_configured_number_of_passages_and_cap(self, client, monkeypatch):
+        from forge import config
+        monkeypatch.setattr(config, "CHAT_PASSAGES", 14)
+        monkeypatch.setattr(config, "CHAT_MAX_PER_DOCUMENT", 3)
+        calls = self._ask(client)
+        assert len(calls) == 1
+        assert calls[0].kwargs["limit"] == 14 and calls[0].kwargs["per_document"] == 3
+
+    def test_the_defaults_are_twelve_passages_and_no_cap(self):
+        from forge import config
+        assert (config.CHAT_PASSAGES, config.CHAT_MAX_PER_DOCUMENT) == (12, 0)
+
+
+class TestEveryRetrievedPassageReachesTheModel:
+    def _passages(self, n):
+        return [{"expert": "g", "title": f"T{i}", "source": f"docs/file{i}.md", "score": 0.9 - i / 100,
+                 "text": f"PASSAGE{i:02d} " + "detail " * 160} for i in range(n)]
+
+    def _prompt_for(self, client, n, monkeypatch, passages):
+        from forge import config
+        monkeypatch.setattr(config, "CHAT_PASSAGES", passages)
+        chat = AsyncMock(return_value=_llm_response())
+        with patch("forge.core.retrieval.hybrid_search", new_callable=AsyncMock, return_value=self._passages(n)), \
+             patch("forge.core.llm_client.chat_completion", chat):
+            client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "q"}]})
+        return json.dumps(chat.call_args.args[0] if chat.call_args.args else chat.call_args.kwargs["messages"])
+
+    @pytest.mark.parametrize("passages", [12, 16])
+    def test_all_the_configured_passages_are_in_the_prompt(self, client, monkeypatch, passages):
+        prompt = self._prompt_for(client, passages, monkeypatch, passages)
+        missing = [i for i in range(passages) if f"PASSAGE{i:02d}" not in prompt]
+        assert missing == []
+
+    def test_the_default_still_fits_in_the_old_budget(self, client, monkeypatch):
+        prompt = self._prompt_for(client, 8, monkeypatch, 8)
+        assert all(f"PASSAGE{i:02d}" in prompt for i in range(8))

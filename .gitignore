@@ -57,3 +57,27 @@ htmlcov/
 *.bak
 .DS_Store
 Thumbs.db
+
+# ── More credentials, keys and tokens ───────────────────────
+.envrc
+*.p12
+*.pfx
+*.crt
+*.token
+id_rsa*
+id_ed25519*
+credentials*.json
+secrets/
+.aws/
+.ssh/
+
+# ── Client material and evaluation sets (keep out of git) ───
+/eval/
+*.questions.jsonl
+*.bundle
+
+# ── Dependencies and merge leftovers ────────────────────────
+node_modules/
+.coverage.*
+*.orig
+*.rej

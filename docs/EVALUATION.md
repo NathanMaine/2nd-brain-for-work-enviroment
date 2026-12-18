@@ -25,7 +25,7 @@ JSON Lines, one question per line. Blank lines and lines starting with `#` are s
 | `question` | Asked exactly as written |
 | `category` | `lookup` (one fact in one place), `version` (an old document says something different), `decision` (a "what should we do" question; the only category review mode runs on by default) |
 | `expected_sources` | Paths, relative to the knowledge folder, written exactly as the index names them (no `./`, no `..`, same letter case; `verify` rejects anything else). Where the answer lives. A search "hits" when any of them is among the top results |
-| `expected_facts` | Text that must appear (search: in the top passages; chat and review: in the answer). Case, quote style, dashes and spacing are ignored. It must match as a whole token: `10` is not found in `100 hours`, and `45,000` is not found in `$145,000` |
+| `expected_facts` | Text that must appear (search: in the top passages; chat and review: in the answer). Case, quote style, dashes and spacing are ignored, `$317-$347 per month` and `$317 to $347 a month` count as the same figure (money ranges and small number ranges such as `8-10` are read as "to"; "per" is read as "a"; dates are left alone). It must match as a whole token: `10` is not found in `100 hours`, and `45,000` is not found in `$145,000`. Write other wordings of one claim as alternatives separated by ` \| `, for example `"belong to you \| assigned to you"`: any one is enough. In `forbidden_facts` any one alternative counts as the old figure being stated |
 | `forbidden_sources` | Older or wrong documents. Listing one in an answer's `[Sources]` without the `(superseded)` mark is counted |
 | `forbidden_facts` | Text from those documents that must not appear in the answer |
 | `notes` | Free text |

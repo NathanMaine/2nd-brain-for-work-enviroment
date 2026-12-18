@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed (chat shows more passages; scoring reads figures by meaning)
+
+- Chat now shows the model **12 passages instead of 8** (`CHAT_PASSAGES`). New `CHAT_MAX_PER_DOCUMENT` (default 0, off) caps passages per file.
+- Golden questions match figures by meaning: `$317-$347 per month` equals `$317 to $347 a month`, and a fact can list alternative wordings separated by ` | `. Correct answers that punctuated a figure differently were being scored as misses; an old figure in another punctuation is now also caught.
+
 ### Changed (contradiction checks)
 
 - Contradiction checks of a folder sync run **in the background**, one document at a time, and **progress is saved after each document** (graph first, then the manifest). Before, a sync held its lock for the whole backlog (hours for a first index of a few hundred documents), saved only at the end, and a restart started the backlog again. Now a sync returns after ingesting and waits for at most one document's check. `CONTRADICTION_CHECK_BACKGROUND=false` restores the inline behaviour. `GET /api/ingest/folder/status` gains `contradiction_checks`. See `docs/OPERATIONS.md`.

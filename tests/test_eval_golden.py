@@ -326,3 +326,64 @@ class TestReviewerFindings:
         q = golden.Question(**_q(expected_facts=["10"]))
         assert golden.score_search(q, [{"source": "plan_v2.md", "text": "took 100 hours"}], 3)["facts_missing"] == ["10"]
         assert golden.score_search(q, [{"source": "plan_v2.md", "text": "took 10 hours"}], 3)["facts_missing"] == []
+
+
+class TestEquivalentWording:
+    """Facts are matched by meaning of the figure, not by punctuation or by 'a' versus 'per'."""
+
+    @pytest.mark.parametrize("fact, text", [
+        ("$317 to $347 a month", "all three cost $317–$347 per month"),
+        ("$317 to $347 a month", "about $317-347 a month"),
+        ("$7,300 to $7,900", "totals $7,300–$7,900, bought outright"),
+        ("8 to 10 weeks", "it takes 8–10 weeks"),
+        ("$87 a business day", "about $87 per business day"),
+    ])
+    def test_the_same_figure_written_another_way_matches(self, fact, text):
+        assert golden.has(golden.norm(text), fact)
+
+    @pytest.mark.parametrize("fact, text", [
+        ("$317 to $347 a month", "$317 to $387 a month"),
+        ("$317 to $347 a month", "$17 to $347 a month"),
+        ("$87 a business day", "$87 a month"),
+        ("2026-11-09", "2026 to 11 to 09 and 2026-11-10"),
+    ])
+    def test_a_different_figure_still_does_not_match(self, fact, text):
+        assert not golden.has(golden.norm(text), fact)
+
+    def test_dates_and_phone_style_numbers_are_left_alone(self):
+        assert golden.norm("2026-11-09") == "2026-11-09"
+        assert golden.norm("call 555-123-4567") == "call 555-123-4567"
+
+    def test_alternatives_separated_by_a_bar_match_when_any_is_present(self):
+        assert golden.has(golden.norm("The data is assigned to you."), "belong to you | assigned to you")
+        assert not golden.has(golden.norm("The data stays with the lessor."), "belong to you | assigned to you")
+
+    def test_a_blank_alternative_is_rejected_when_the_set_is_loaded(self, tmp_path):
+        path = _write(tmp_path, [json.dumps(_q(expected_facts=["belong to you | "]))])
+        with pytest.raises(ValueError):
+            golden.load_set(path)
+
+    def test_an_old_figure_in_any_wording_is_still_caught(self):
+        q = golden.Question(**_q(forbidden_sources=["archive/plan_v1.md"], forbidden_facts=["10 hours a month"]))
+        assert golden.score_answer(q, "It includes 10 hours per month of support.")["forbidden_facts"] == [
+            "10 hours a month"]
+
+    def test_verify_accepts_a_fact_when_any_alternative_is_in_the_expected_source(self, tmp_path):
+        kb = _kb(tmp_path)
+        q = golden.Question(**_q(expected_facts=["costs $99 | costs $31,870"]))
+        assert golden.verify_set([q], str(kb)) == []
+        q = golden.Question(**_q(expected_facts=["costs $99 | costs $98"]))
+        assert any("not found" in p for p in golden.verify_set([q], str(kb)))
+
+
+class TestRangeReadingIsNarrow:
+    def test_a_spaced_hyphen_between_small_numbers_is_not_a_range(self):
+        assert golden.norm("Phase 1 - 2 engineers") == "phase 1 - 2 engineers"
+        assert not golden.has(golden.norm("Phase 1 - 2 engineers"), "1 to 2 engineers")
+
+    @pytest.mark.parametrize("fact, text", [
+        ("£5 to £10", "costs £5-£10"),
+        ("€5 to €10 a month", "€5-10 per month"),
+    ])
+    def test_pound_and_euro_ranges_are_read_like_dollar_ranges(self, fact, text):
+        assert golden.has(golden.norm(text), fact)

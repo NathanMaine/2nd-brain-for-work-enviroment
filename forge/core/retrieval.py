@@ -5,6 +5,7 @@ MCP tools, compare/judge, contradiction checks) goes through
 :func:`hybrid_search` so ranking is consistent everywhere.
 """
 import logging
+import os
 import re
 from datetime import datetime, timezone
 from typing import Optional
@@ -115,8 +116,9 @@ async def hybrid_search(
     candidates: Optional[int] = None,
     vector: Optional[list[float]] = None,
     strict: bool = False,
+    per_document: int = 0,
 ) -> list[dict]:
-    """Return the top *limit* chunks for *query*.
+    """Return the top *limit* chunks for *query*; with *per_document*, at most that many from one file.
 
     Pipeline: query embedding (or a provided *vector*) -> Qdrant top
     ``limit * SEARCH_CANDIDATE_MULTIPLIER`` -> BM25 fusion -> Qwen3
@@ -153,7 +155,30 @@ async def hybrid_search(
     if use_rerank:
         results = await reranker.rerank(query, results, top_k=keep)
         results = sorted(results, key=_is_stale)
-    return results[:limit]
+    return cap_per_document(results, per_document, limit)
+
+
+def cap_per_document(results: list[dict], per_document: int, limit: int) -> list[dict]:
+    """The first *limit* results with at most *per_document* from one file (0 = no cap).
+
+    A spreadsheet or a register that matches every row would otherwise fill the whole answer.
+    The ``.docx`` and ``.pdf`` of one file count as one. Passages over the cap are not lost when
+    there are too few other documents: they fill the remaining places, after the others.
+    """
+    if per_document <= 0:
+        return results[:limit]
+    seen: dict[str, int] = {}
+    ordered: list[dict] = []
+    # Current passages first, then stale ones, whatever the cap does inside each group.
+    for group in ([r for r in results if not _is_stale(r)], [r for r in results if _is_stale(r)]):
+        kept: list[dict] = []
+        over: list[dict] = []
+        for r in group:
+            family = os.path.splitext(r.get("source", ""))[0].casefold()
+            seen[family] = seen.get(family, 0) + 1
+            (kept if seen[family] <= per_document else over).append(r)
+        ordered += kept + over
+    return ordered[:limit]
 
 
 def _mark_superseded(query: str, results: list[dict], limit: int) -> list[dict]:

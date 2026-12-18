@@ -67,6 +67,7 @@ async def get_context(
     graph_engine=None,
     search_fn=None,
     deep_search_fn=None,
+    passages: int = 10,
 ) -> LayeredContext:
     """Build a layered context window for the given query.
 
@@ -152,7 +153,7 @@ async def get_context(
         layer2_budget = budget.get(2, 0)
         if layer2_budget > 0:
             try:
-                chunks = await search_fn(query, limit=10, expert=expert_filter)
+                chunks = await search_fn(query, limit=passages, expert=expert_filter)
                 if chunks:
                     chunk_texts = _format_chunks(chunks)
                     for c in chunks:

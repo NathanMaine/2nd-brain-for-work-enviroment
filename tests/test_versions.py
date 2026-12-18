@@ -297,3 +297,48 @@ class TestPredatingThroughHybridSearch:
         monkeypatch.setattr(retrieval.reranker, "rerank", fake_rerank)
         await retrieval.hybrid_search("price", limit=2, vector=[0.1], use_rerank=True)
         assert seen["top_k"] == 3
+
+
+class TestCapPerDocument:
+    HITS = [_hit("g/a.xlsx", 0.9, "row 1"), _hit("g/a.xlsx", 0.8, "row 2"), _hit("g/a.xlsx", 0.7, "row 3"),
+            _hit("g/b.docx", 0.6, "b one"), _hit("g/b.pdf", 0.5, "b two"), _hit("g/c.md", 0.4, "c one"),
+            _hit("g/d.md", 0.3, "d one")]
+
+    def test_no_cap_keeps_the_order_and_just_cuts_to_the_limit(self):
+        got = retrieval.cap_per_document(self.HITS, per_document=0, limit=4)
+        assert [r["text"] for r in got] == ["row 1", "row 2", "row 3", "b one"]
+
+    def test_a_document_gives_at_most_the_cap_and_the_pdf_and_docx_of_one_file_count_as_one(self):
+        got = retrieval.cap_per_document(self.HITS, per_document=2, limit=5)
+        assert [r["text"] for r in got] == ["row 1", "row 2", "b one", "b two", "c one"]
+
+    def test_when_too_few_documents_remain_the_cut_passages_fill_the_limit_after_the_others(self):
+        got = retrieval.cap_per_document(self.HITS[:4], per_document=1, limit=4)
+        assert [r["text"] for r in got] == ["row 1", "b one", "row 2", "row 3"]
+
+    def test_the_input_is_not_changed(self):
+        before = [dict(r) for r in self.HITS]
+        retrieval.cap_per_document(self.HITS, per_document=1, limit=3)
+        assert self.HITS == before
+
+    @pytest.mark.asyncio
+    async def test_hybrid_search_applies_the_cap_only_when_asked(self, monkeypatch):
+        monkeypatch.setattr(retrieval.qdrant_client, "search_vectors", lambda *a, **k: [dict(h) for h in self.HITS])
+        capped = await retrieval.hybrid_search("row", limit=4, vector=[0.1], use_rerank=False, per_document=1)
+        plain = await retrieval.hybrid_search("row", limit=4, vector=[0.1], use_rerank=False)
+        assert [r["source"] for r in capped] == ["g/a.xlsx", "g/b.docx", "g/c.md", "g/d.md"]
+        assert [r["source"] for r in plain][:3] == ["g/a.xlsx", "g/a.xlsx", "g/a.xlsx"]
+
+
+class TestCapKeepsStalePassagesLast:
+    def test_a_current_passage_over_the_cap_still_comes_before_a_stale_one(self):
+        hits = [_hit("cur/a.md", 0.9, "A1"), _hit("cur/a.md", 0.8, "A2"),
+                {**_hit("old/b.md", 0.7, "B"), "superseded": True}]
+        got = retrieval.cap_per_document(hits, per_document=1, limit=2)
+        assert [r["text"] for r in got] == ["A1", "A2"]
+
+    def test_stale_passages_follow_every_current_one_and_are_capped_among_themselves(self):
+        hits = [_hit("cur/a.md", 0.9, "A1"), {**_hit("old/b.md", 0.8, "B1"), "predates_current_version": True},
+                {**_hit("old/b.md", 0.7, "B2"), "predates_current_version": True}, _hit("cur/c.md", 0.6, "C1")]
+        got = retrieval.cap_per_document(hits, per_document=1, limit=4)
+        assert [r["text"] for r in got] == ["A1", "C1", "B1", "B2"]

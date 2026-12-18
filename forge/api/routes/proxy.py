@@ -22,6 +22,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from forge.core import llm_client
 from forge.ingest.pii_scrubber import redact
+from forge import config
 from forge.config import LLM_MODEL
 from forge.guardrails.actions import sources_footer, strip_sources
 
@@ -147,14 +148,17 @@ async def chat_completions(
         from forge.layers.engine import chunks_in_context, get_context
 
         engine = get_graph_engine()
-        chunks_used = newest_first(await hybrid_search(effective_query, limit=8, strict=True))
+        chunks_used = newest_first(await hybrid_search(
+            effective_query, limit=config.CHAT_PASSAGES, per_document=config.CHAT_MAX_PER_DOCUMENT, strict=True))
 
         async def _search_fn(q, limit=10, expert=None):
             return chunks_used[:limit]
 
         ctx = await get_context(
             query=effective_query,
-            max_tokens=4000,
+            # about 350 tokens a passage plus the identity and graph layers; never less than the old 4000
+            max_tokens=max(4000, 800 + 400 * config.CHAT_PASSAGES),
+            passages=config.CHAT_PASSAGES,
             max_layer=2,
             compress_chunks=False,
             graph_engine=engine,
