@@ -387,3 +387,111 @@ class TestRangeReadingIsNarrow:
     ])
     def test_pound_and_euro_ranges_are_read_like_dollar_ranges(self, fact, text):
         assert golden.has(golden.norm(text), fact)
+
+
+class TestPerUnitSlashes:
+    @pytest.mark.parametrize("text, fact", [
+        ("about $225–$255/month in total", "$225 to $255 a month"),
+        ("$225-$255/mo", "$225 to $255 a month"),
+        ("$95/day of billable work", "$95 a day"),
+        ("$62,000/year", "$62,000 a year"),
+        ("10 hours/month of support", "10 hours a month"),
+        ("billed $40/hr", "$40 a hour"),
+    ])
+    def test_a_slash_unit_reads_like_a_per_unit(self, text, fact):
+        assert golden.has(golden.norm(text), fact)
+
+    @pytest.mark.parametrize("text", ["and/or the month", "TCP/IP monthly", "10 hours/months", "1/2 month", "https://x/month/"])
+    def test_other_slashes_are_left_alone(self, text):
+        assert "a month" not in golden.norm(text) and "a mo " not in golden.norm(text)
+
+
+class TestOldFigureLabelledAsOld:
+    FACT = "$19,000"
+
+    def _score(self, answer):
+        q = golden.Question(**_q(forbidden_facts=[self.FACT]))
+        return golden.score_answer(q, answer)
+
+    def test_a_figure_stated_as_current_is_a_leak(self):
+        s = self._score("The price is $19,000.")
+        assert s["forbidden_facts"] == [self.FACT] and s["forbidden_labelled"] == []
+
+    @pytest.mark.parametrize("answer", [
+        "The price is $12,300. The earlier figure of $19,000 is superseded.",
+        "It is $12,300 now; it used to be $19,000.",
+        "Previously the price was $19,000, before the change.",
+        "$12,300 today (replaced the old $19,000 quote).",
+    ])
+    def test_a_figure_named_as_old_in_the_same_sentence_or_line_is_labelled(self, answer):
+        s = self._score(answer)
+        assert s["forbidden_facts"] == [] and s["forbidden_labelled"] == [self.FACT]
+
+    def test_a_list_under_an_earlier_figures_heading_is_labelled(self):
+        s = self._score("It is $12,300.\n\n### Earlier figures (now superseded)\n\n- v1.6: **$19,000**\n- v1.8: $19,000")
+        assert s["forbidden_facts"] == [] and s["forbidden_labelled"] == [self.FACT]
+
+    def test_a_list_after_a_lead_in_line_ending_in_a_colon_is_labelled(self):
+        s = self._score("It is $12,300.\n\nThese older quotes no longer apply:\n- $19,000")
+        assert s["forbidden_facts"] == [] and s["forbidden_labelled"] == [self.FACT]
+
+    def test_one_unlabelled_mention_among_labelled_ones_is_still_a_leak(self):
+        s = self._score("The earlier figure of $19,000 is superseded.\n\nSo the price is $19,000.")
+        assert s["forbidden_facts"] == [self.FACT] and s["forbidden_labelled"] == []
+
+    def test_a_version_tag_alone_does_not_make_it_old(self):
+        s = self._score("Proposal v1.12 costs $19,000.")
+        assert s["forbidden_facts"] == [self.FACT]
+
+    def test_a_marker_in_another_paragraph_does_not_label_it(self):
+        s = self._score("Compared with the previous quote, things changed.\n\nThe price is $19,000.")
+        assert s["forbidden_facts"] == [self.FACT]
+
+    def test_a_heading_stops_labelling_at_the_next_heading(self):
+        s = self._score("### Earlier figures (superseded)\n\n- nothing here\n\n### Current price\n\nIt is $19,000.")
+        assert s["forbidden_facts"] == [self.FACT]
+
+    def test_the_marker_must_be_a_word_not_part_of_one(self):
+        assert self._score("The threshold price is $19,000.")["forbidden_facts"] == [self.FACT]
+        assert self._score("The golden price is $19,000.")["forbidden_facts"] == [self.FACT]
+
+    def test_a_labelled_figure_is_not_a_miss_and_is_counted_separately(self):
+        q = golden.Question(**_q(forbidden_sources=["archive/plan_v1.md"], forbidden_facts=[self.FACT]))
+        report = golden.run([q], mode="chat", chat=lambda _: (
+            "It is $12,300 to $14,700. The earlier $19,000 is superseded.\n\n[Sources]\n  - plan_v2.md"))
+        a = report["summary"]["chat"]
+        assert a["forbidden_fact_rate"] == 0.0 and a["forbidden_labelled"] == 1
+        text = golden.format_report(report)
+        assert "old figures stated 0%" in text and "quoted but labelled as old 1" in text
+        assert "No misses." in text
+
+    def test_a_failed_call_still_reports_the_new_field(self):
+        q = golden.Question(**_q(forbidden_facts=[self.FACT]))
+
+        def boom(_):
+            raise TimeoutError("slow")
+        assert golden.run([q], mode="chat", chat=boom)["results"][0]["chat"]["forbidden_labelled"] == []
+
+
+class TestScorerEdgeCases:
+    def test_a_semicolon_ends_the_sentence_so_an_old_word_before_it_does_not_label_the_figure(self):
+        q = golden.Question(**_q(forbidden_facts=["$19,000"]))
+        s = golden.score_answer(q, "The old plan is gone; the price is $19,000.")
+        assert s["forbidden_facts"] == ["$19,000"] and s["forbidden_labelled"] == []
+
+    def test_a_fact_spread_over_two_lines_still_counts_as_stated(self):
+        q = golden.Question(**_q(forbidden_facts=["10 hours a month"]))
+        s = golden.score_answer(q, "Support includes 10 hours\na month of help.")
+        assert s["forbidden_facts"] == ["10 hours a month"]
+
+    def test_a_fact_that_contains_a_full_stop_is_judged_on_its_whole_line(self):
+        q = golden.Question(**_q(forbidden_facts=["Phase 1. Cost $19,000"]))
+        assert golden.score_answer(q, "Earlier: Phase 1. Cost $19,000 applied.")["forbidden_labelled"] == [
+            "Phase 1. Cost $19,000"]
+        assert golden.score_answer(q, "Now: Phase 1. Cost $19,000 applies.")["forbidden_facts"] == [
+            "Phase 1. Cost $19,000"]
+
+    def test_every_short_unit_is_spelled_out(self):
+        assert golden.has(golden.norm("$20/wk"), "$20 a week")
+        assert golden.has(golden.norm("$20/yr"), "$20 a year")
+        assert golden.has(golden.norm("$20/hr"), "$20 a hour")

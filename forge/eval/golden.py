@@ -110,16 +110,20 @@ _QUOTES = {ord(c): "'" for c in "‘’‚"} | {ord(c): '"' for c in "“”„"
 _MONEY_RANGE = re.compile(r"([$\u00a3\u20ac])(\s?[\d,]+(?:\.\d+)?[km]?)\s*-\s*[$\u00a3\u20ac]?(?=\d)", re.IGNORECASE)
 _SMALL_RANGE = re.compile(r"(?<![\w-])(\d{1,2})-(\d{1,2})(?![\w-])")  # no spaces: "1 - 2 engineers" is not a range
 _PER = re.compile(r"\bper\b", re.IGNORECASE)
+_UNITS = {"mo": "month", "month": "month", "yr": "year", "year": "year", "day": "day", "week": "week",
+          "wk": "week", "hr": "hour", "hour": "hour"}
+_SLASH_UNIT = re.compile(r"(?<=\w)/(mo|month|yr|year|day|week|wk|hr|hour)\b(?![\w/])", re.IGNORECASE)
 
 
 def norm(text: str) -> str:
     """Lower-case, with dashes, quotes, white space, number ranges and "per" made uniform, for matching.
 
-    ``$225\u2013$255 per month`` and ``$225 to $255 a month`` come out the same, so a correct answer is not
-    scored as missing a figure because of how it punctuates it.
+    ``$225\u2013$255 per month``, ``$225-$255/mo`` and ``$225 to $255 a month`` come out the same, so a correct
+    answer is not scored as missing a figure because of how it punctuates it.
     """
     text = unicodedata.normalize("NFKC", text).translate(_DASHES).translate(_QUOTES)
     text = _SMALL_RANGE.sub(r"\1 to \2", _MONEY_RANGE.sub(r"\1\2 to \1", text))
+    text = _SLASH_UNIT.sub(lambda m: " a " + _UNITS[m.group(1).lower()], text)
     return " ".join(_PER.sub("a", text).split()).casefold()
 
 
@@ -240,13 +244,55 @@ def parse_sources(answer: str) -> list[tuple[str, bool]]:
     return out
 
 
+# Words that say a figure is history, not the answer. A version tag (v1.6) is deliberately not one:
+# "Proposal v1.12 costs $19,000" states the figure as current.
+_OLD_MARKER = re.compile(
+    r"\b(supersed\w*|earlier|previous(?:ly)?|prior|older|old|former(?:ly)?|replaced|outdated|obsolete|"
+    r"no longer|used to|historical(?:ly)?|history)\b")
+_SENTENCES = re.compile(r"(?<=[.!?;])\s+")
+
+
+def _labelled_as_old(lines: list[str], i: int, fact: str) -> bool:
+    """Whether the figure on ``lines[i]`` is named as old: in its own sentence, or by its heading or lead-in line.
+
+    The lead-in is the nearest heading above, or the line just above when it ends with a colon.
+    """
+    own = [s for s in _SENTENCES.split(lines[i]) if has(norm(s), fact)] or [lines[i]]
+    if any(_OLD_MARKER.search(norm(s)) for s in own):
+        return True
+    heading = next((lines[j] for j in range(i - 1, -1, -1) if lines[j].lstrip().startswith("#")), "")
+    above = next((lines[j] for j in range(i - 1, -1, -1) if lines[j].strip()), "")
+    return bool(_OLD_MARKER.search(norm(heading))) or (
+        above.rstrip().endswith(":") and bool(_OLD_MARKER.search(norm(above))))
+
+
+def split_forbidden(text: str, facts: list[str]) -> tuple[list[str], list[str]]:
+    """(stated as current, quoted but labelled as old) among *facts* in the answer *text*.
+
+    A fact counts as stated unless every place it appears is named as old; one unlabelled mention is a leak.
+    """
+    lines = text.splitlines()
+    stated: list[str] = []
+    labelled: list[str] = []
+    for fact in facts:
+        where = [i for i, line in enumerate(lines) if has(norm(line), fact)]
+        if where:
+            (labelled if all(_labelled_as_old(lines, i, fact) for i in where) else stated).append(fact)
+        elif has(norm(text), fact):  # spread over lines: no way to tell, so it counts as stated
+            stated.append(fact)
+    return stated, labelled
+
+
 def score_answer(q: Question, answer: str) -> dict:
     footer = _last_footer(answer)
-    body = norm(answer[: footer.start()] if footer else answer)
+    text = answer[: footer.start()] if footer else answer
+    body = norm(text)
     sources = parse_sources(answer)
+    stated, labelled = split_forbidden(text, q.forbidden_facts)
     return {
         "facts_missing": [f for f in q.expected_facts if not has(body, f)],
-        "forbidden_facts": [f for f in q.forbidden_facts if has(body, f)],
+        "forbidden_facts": stated,
+        "forbidden_labelled": labelled,
         "source_hit": (any(p in q.expected_sources for p, _ in sources) if q.expected_sources else True),
         "superseded_listed": [p for p, old in sources if old],
         "forbidden_unmarked": [p for p, old in sources if p in q.forbidden_sources and not old],
@@ -289,6 +335,7 @@ def _summarize_answers(rows: list[tuple[Question, dict]]) -> dict:
         "fact_rate": _rate(sum(not s["facts_missing"] for _, s in facts), len(facts)),
         "forbidden_questions": len(forbid),
         "forbidden_fact_rate": _rate(sum(bool(s["forbidden_facts"]) for _, s in forbid), len(forbid)),
+        "forbidden_labelled": sum(bool(s["forbidden_labelled"]) for _, s in forbid),
         "source_rate": _rate(sum(s["source_hit"] for _, s in srcs), len(srcs)),
         "superseded_listed": sum(bool(s["superseded_listed"]) for _, s in rows),
         "forbidden_unmarked": sum(bool(s["forbidden_unmarked"]) for _, s in rows),
@@ -297,7 +344,7 @@ def _summarize_answers(rows: list[tuple[Question, dict]]) -> dict:
 
 def _failed_answer(q: Question, exc: Exception) -> dict:
     return {"error": f"{type(exc).__name__}: {exc}", "facts_missing": list(q.expected_facts),
-            "forbidden_facts": [], "source_hit": False, "superseded_listed": [], "forbidden_unmarked": [], "sources": []}
+            "forbidden_facts": [], "forbidden_labelled": [], "source_hit": False, "superseded_listed": [], "forbidden_unmarked": [], "sources": []}
 
 
 def run(questions: list[Question], mode: str = "search", k: int = 8,
@@ -361,7 +408,7 @@ def format_report(report: dict) -> str:
         if a:
             lines.append(f"{name} ({a['questions']} questions, {a['errors']} errors): facts present "
                          f"{_pct(a['fact_rate'])}, old figures stated {_pct(a['forbidden_fact_rate'])} of "
-                         f"{a['forbidden_questions']} questions that forbid some, expected source listed "
+                         f"{a['forbidden_questions']} questions that forbid some (quoted but labelled as old {a['forbidden_labelled']}), expected source listed "
                          f"{_pct(a['source_rate'])}, answers listing a superseded source {a['superseded_listed']}, "
                          f"answers listing an old source without the mark {a['forbidden_unmarked']}")
     failures = []
