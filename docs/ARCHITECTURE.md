@@ -140,7 +140,7 @@ sequenceDiagram
     Q-->>API: Passages + scores
     API->>API: Blend with keyword (BM25) scores
     API->>RR: Rerank candidates
-    RR-->>API: Relevance scores, top 8 kept
+    RR-->>API: Relevance scores, top 12 kept
     API->>G: Influential entities and known contradictions for the question keywords
     G-->>API: Graph context
     API->>LLM: Question + graph context + passages
@@ -163,7 +163,7 @@ sequenceDiagram
 ## Data flow: a question through `/v1/chat/completions`
 
 1. Input rails: prompt-injection block (and PII scrub, only with `PII_REDACTION=true`).
-2. `hybrid_search` (top 8, reranked) and layered context: identity, graph authority and
+2. `hybrid_search` (top `CHAT_PASSAGES`, 12 by default, reranked) and layered context: identity, graph authority and
    contradictions for the question and its keywords, then the chunks.
 3. Qwen3.6 generates the answer (thinking off).
 4. Output rails: unknown cited names are annotated, the optional groundedness judge runs, and

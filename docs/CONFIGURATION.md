@@ -18,6 +18,8 @@ Boolean values accept `true/false`, `1/0`, `yes/no`, `on/off` (case-insensitive)
 | `PII_REDACTION` | `false` | Off: documents, notes, uploads, blog articles and chat are stored and sent to the AI service as written. On: emails, phone numbers, SSNs, card numbers and IP addresses are replaced with `[REDACTED]`. |
 | `KNOWLEDGE_SCRUB_PII` | none | Retired and ignored. A warning is logged at start-up if it is still set; use `PII_REDACTION`. |
 | `CONTRADICTION_CHECK_ON_INGEST` | `true` | Check each new or changed document and note for conflicts with existing knowledge. |
+| `CHAT_PASSAGES` | `12` | How many retrieved passages the chat model is shown. More finds more detail (on one client question set, the expected figures were in the passages 77% of the time at 8, 85% at 12 and 88% at 16) but makes the prompt longer. |
+| `CHAT_MAX_PER_DOCUMENT` | `0` | The most passages from one file in a chat answer's context (0 = no cap; the `.docx` and `.pdf` of a file count as one). It stops one spreadsheet or register filling the prompt. Off by default: on the same set it did not raise how many figures reached the model once 12 or more passages were shown. |
 | `CONTRADICTION_CHECK_BACKGROUND` | `true` | Run those folder checks after the sync, one document at a time, saving progress after each, instead of inside the sync. A sync then finishes after ingesting and waits for at most one document's check; `false` runs them inside the sync and returns the conflicts in its response. See [OPERATIONS.md](OPERATIONS.md#contradiction-checks). |
 | `CONTRADICTION_NEIGHBORS` | `4` | Similar passages from other documents compared per passage. |
 

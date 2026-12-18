@@ -37,6 +37,10 @@ from pydantic import BaseModel, Field, ValidationError, field_validator, model_v
 Category = Literal["lookup", "version", "decision"]
 
 
+# A fact may list other wordings of the same claim: "belong to you | assigned to you" matches either.
+ALTERNATIVES = " | "
+
+
 class Question(BaseModel):
     id: str
     question: str
@@ -59,6 +63,13 @@ class Question(BaseModel):
     def _no_blank_items(cls, items):
         if any(not item.strip() for item in items):
             raise ValueError("list items must not be blank")
+        return items
+
+    @field_validator("expected_facts", "forbidden_facts")
+    @classmethod
+    def _no_blank_alternatives(cls, items):
+        if any(not alt.strip() for item in items for alt in item.split(ALTERNATIVES)):
+            raise ValueError(f"an alternative in a fact must not be blank (alternatives are separated by {ALTERNATIVES!r})")
         return items
 
     @model_validator(mode="after")
@@ -95,14 +106,30 @@ _DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2212"), "-")
 _QUOTES = {ord(c): "'" for c in "‘’‚"} | {ord(c): '"' for c in "“”„"}
 
 
+# "$225-$255", "$225-255" and "8-10" are read as "to" ranges ("$225 to $255", "8 to 10"); also with \u00a3 and \u20ac; dates (2026-11-09) and long numbers are not.
+_MONEY_RANGE = re.compile(r"([$\u00a3\u20ac])(\s?[\d,]+(?:\.\d+)?[km]?)\s*-\s*[$\u00a3\u20ac]?(?=\d)", re.IGNORECASE)
+_SMALL_RANGE = re.compile(r"(?<![\w-])(\d{1,2})-(\d{1,2})(?![\w-])")  # no spaces: "1 - 2 engineers" is not a range
+_PER = re.compile(r"\bper\b", re.IGNORECASE)
+
+
 def norm(text: str) -> str:
-    """Lower-case, with dashes, quotes and runs of white space made uniform, for matching."""
+    """Lower-case, with dashes, quotes, white space, number ranges and "per" made uniform, for matching.
+
+    ``$225\u2013$255 per month`` and ``$225 to $255 a month`` come out the same, so a correct answer is not
+    scored as missing a figure because of how it punctuates it.
+    """
     text = unicodedata.normalize("NFKC", text).translate(_DASHES).translate(_QUOTES)
-    return " ".join(text.split()).casefold()
+    text = _SMALL_RANGE.sub(r"\1 to \2", _MONEY_RANGE.sub(r"\1\2 to \1", text))
+    return " ".join(_PER.sub("a", text).split()).casefold()
 
 
 def has(text: str, fact: str) -> bool:
-    """Whether the normalised *text* contains *fact* as a whole token: ``10`` is not in ``100``, ``45,000`` not in ``$145,000``."""
+    """Whether the normalised *text* contains *fact* as a whole token: ``10`` is not in ``100``, ``45,000`` not in ``$145,000``.
+
+    A *fact* with alternatives (``"belong to you | assigned to you"``) matches when any one of them does.
+    """
+    if ALTERNATIVES in fact:
+        return any(has(text, alternative) for alternative in fact.split(ALTERNATIVES))
     f = norm(fact)
     before = r"(?<!\w)" if f[:1].isalnum() or f[:1] == "_" else ""
     after = r"(?!\w)" if f[-1:].isalnum() or f[-1:] == "_" else ""

@@ -96,6 +96,22 @@ CONTRADICTION_NEIGHBORS = int(os.environ.get("CONTRADICTION_NEIGHBORS", "4"))
 # published on 127.0.0.1 only by docker-compose.yml)
 FORGE_API_TOKEN = os.environ.get("FORGE_API_TOKEN", "")
 
+# Chat: how many retrieved passages the model is shown, and the most that may come from one file
+# (0 = no cap). More passages find more detail but make the prompt longer.
+def _int_at_least(name: str, default: str, minimum: int) -> int:
+    raw = os.environ.get(name, default)
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError(f"{name} must be a whole number, got {raw!r}") from None
+    if value < minimum:
+        raise ValueError(f"{name} must be at least {minimum}, got {value}")
+    return value
+
+
+CHAT_PASSAGES = _int_at_least("CHAT_PASSAGES", "12", 1)
+CHAT_MAX_PER_DOCUMENT = _int_at_least("CHAT_MAX_PER_DOCUMENT", "0", 0)
+
 # Search
 SEARCH_DEFAULT_LIMIT = 10
 SEARCH_CANDIDATE_MULTIPLIER = 3
