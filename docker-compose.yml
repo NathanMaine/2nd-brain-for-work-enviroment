@@ -1,0 +1,61 @@
+# ─────────────────────────────────────────────────────────────
+# Work Brain Trust
+#
+# Prereq: .env with your organization's AI API (AI_BACKEND=remote, URLs, AI_API_KEY),
+#         or, for local models, servers running on the Mac host:  scripts/models.sh start
+# Deploy:  docker compose up -d --build
+# Logs:    docker compose logs -f neuralforge
+#
+# All ports bind to 127.0.0.1 only: nothing inbound is reachable from the network.
+# The API makes outbound calls to the model URLs you configure.
+# ─────────────────────────────────────────────────────────────
+
+name: neuralforge
+
+services:
+  neuralforge:
+    build: .
+    container_name: neuralforge-api
+    ports:
+      - "127.0.0.1:8090:8090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - forge-data:/app/data
+      # Your OneDrive/SharePoint-synced knowledge folder, read-only
+      - "${KNOWLEDGE_HOST_DIR:-${HOME}/Knowledge}:/data/knowledge:ro"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      LLM_URL: ${LLM_URL:-http://host.docker.internal:8080}
+      EMBED_URL: ${EMBED_URL:-http://host.docker.internal:8081}
+      RERANK_URL: ${RERANK_URL:-http://host.docker.internal:8082}
+      EMBED_DIM: ${EMBED_DIM:-2560}
+      EMBED_MODEL: ${EMBED_MODEL:-qwen3-embedding-4b}
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-neuralforge}
+      KNOWLEDGE_DIR: /data/knowledge
+      GRAPH_DATA_DIR: /app/data/graph
+      KNOWLEDGE_MANIFEST: /app/data/knowledge_manifest.json
+    depends_on:
+      - qdrant
+    restart: unless-stopped
+    mem_limit: 3g
+
+  qdrant:
+    image: qdrant/qdrant:v1.19.1
+    container_name: neuralforge-qdrant
+    # No published port: Qdrant has no authentication, so nothing outside the
+    # compose network (including web pages in your browser) may reach it.
+    # For maintenance commands, opt in with docker-compose.qdrant-port.yml.
+    environment:
+      QDRANT__SERVICE__ENABLE_CORS: "false"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    restart: unless-stopped
+    mem_limit: 2g
+
+volumes:
+  forge-data:
+  qdrant-data:

@@ -1,0 +1,9 @@
+# Opt-in: publish Qdrant on this computer only, for maintenance commands and
+# for running the API outside Docker. Qdrant has no authentication, so turn it
+# off again when you are done (run the normal "docker compose up -d").
+#
+#   docker compose -f docker-compose.yml -f docker-compose.qdrant-port.yml up -d qdrant
+services:
+  qdrant:
+    ports:
+      - "127.0.0.1:6333:6333"
