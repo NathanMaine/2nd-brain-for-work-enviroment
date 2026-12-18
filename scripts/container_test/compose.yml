@@ -1,0 +1,34 @@
+# Overlay on docker-compose.yml used only by run.py: separate container names and
+# port, and a stand-in model server. Not for deployment.
+services:
+  neuralforge:
+    image: nfsmoke-app:test
+    container_name: nfsmoke-api
+    ports: !override
+      - "127.0.0.1:${SMOKE_PORT}:8090"
+    environment:
+      AI_BACKEND: remote
+      AI_API_KEY: smoke-not-a-real-key
+      LLM_URL: http://stub:9000
+      EMBED_URL: http://stub:9000
+      RERANK_URL: http://stub:9000
+      EMBED_DIM: "2560"
+      RERANK_ENABLED: "false"
+      KNOWLEDGE_SYNC_MINUTES: "0"  # only the test's own syncs run
+    # No swap, so needing more than the limit kills the app and is noticed.
+    memswap_limit: 3g
+    restart: "no"
+
+  qdrant:
+    container_name: nfsmoke-qdrant
+    restart: "no"
+
+  stub:
+    image: nfsmoke-app:test
+    pull_policy: never
+    container_name: nfsmoke-stub
+    command: ["python", "/stub/stub.py"]
+    volumes:
+      - ${SMOKE_STUB}:/stub/stub.py:ro
+    healthcheck:
+      disable: true

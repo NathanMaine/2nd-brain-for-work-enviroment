@@ -1,0 +1,59 @@
+# ── Secrets and local configuration ─────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ── Runtime data (never commit: contains indexed work content) ─
+data/
+notes/
+*.parquet
+*.jsonl
+*.db
+*.sqlite3
+*.log
+knowledge_manifest.json
+
+# ── Knowledge folders and documents placed in the repo by mistake ─
+Knowledge/
+knowledge/
+
+# ── Models and model-server state ───────────────────────────
+*.gguf
+*.safetensors
+models/
+.neuralforge/
+
+# ── Python ───────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+*.egg
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# ── Tests and tooling caches ────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# ── Editors and OS ──────────────────────────────────────────
+.vscode/
+.idea/
+.claude/
+*.swp
+*.swo
+*~
+*.bak
+.DS_Store
+Thumbs.db
