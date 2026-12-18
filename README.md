@@ -1,13 +1,25 @@
 # Work Brain Trust
 
-**Ask questions of your own work documents and get answers with sources, using your organization's
-AI models. Nothing runs on your computer except the index.**
+**A version-aware, source-cited knowledge sidecar for messy document folders. It answers questions
+with a list of the source documents, tells current versions from superseded ones, and flags documents
+that conflict. It runs on any OpenAI-compatible AI service: your organization's gateway, or models you
+host yourself with vLLM, Ollama, LM Studio or llama.cpp.**
 
 Point it at a folder you maintain (for example a OneDrive or SharePoint library synced to your
 computer). It reads the documents, builds a searchable index and a graph of the projects, people,
-teams and systems they describe, and answers questions with a list of the source documents, telling
-current versions from superseded ones. Chat, embedding and (optionally) rerank requests go to the
-OpenAI-compatible API your company provides, using your API key.
+teams and systems they describe, and answers questions with a list of the source documents. Chat,
+embedding and (optionally) rerank requests go to the OpenAI-compatible service you choose, using an
+API key if it needs one. It also answers on an OpenAI-compatible endpoint and exposes MCP tools, so
+chat clients such as Open WebUI and MCP clients such as Claude Code can use it as a source-grounded
+layer over your documents ([connecting clients](docs/SETUP.md)).
+
+You choose where the models run:
+
+| Where the models run | How | Data leaves your network? |
+| --- | --- | --- |
+| Your organization's AI gateway | `AI_BACKEND=remote`, the gateway URLs and your API key | Yes, to that service |
+| A server you host on your network (vLLM, Ollama, LM Studio, llama.cpp) | `AI_BACKEND=remote`, the URLs of your server, no key if it needs none | No |
+| This Mac, through llama.cpp | `AI_BACKEND` unset ([local models](#local-models-optional)) | No |
 
 > Personal project maintained by NathanMaine. Not affiliated with or supported by any employer.
 > Indexing sends your document text to the AI service you configure. Before you use it with work
@@ -29,7 +41,7 @@ flowchart LR
         end
         CL["Dashboard, chat clients,<br/>Claude Code (MCP), REST, CLI"]
     end
-    subgraph AI["Your organization's AI service"]
+    subgraph AI["OpenAI-compatible AI service<br/>company gateway, or your own vLLM,<br/>Ollama or llama.cpp server"]
         direction TB
         LLM["Chat model<br/>answers, compare, judge, review"]
         EMB["Embedding model<br/>text to vectors"]
@@ -39,12 +51,12 @@ flowchart LR
     CL <--> API
     API <--> QD
     API <--> GR
-    API <-->|"HTTPS and your API key"| AI
+    API <-->|"HTTP(S), API key if needed"| AI
 ```
 
 The vector database, graph, notes, sync state and audit log stay on your machine. Three settings
 make the connection: the model URLs, the model names and `AI_API_KEY` (see
-[AI endpoints](#ai-endpoints)). To run open models on your own Mac instead, see
+[AI endpoints](#ai-endpoints)). To run open models yourself, on your network or on this Mac, see
 [Local models](#local-models-optional).
 
 ## What it does
@@ -111,7 +123,7 @@ model, so spot-check version-sensitive answers ([limits](docs/VERSION_AWARENESS.
 
 | Item | Requirement |
 | --- | --- |
-| AI service | Your organization's OpenAI-compatible API: base URL, API key, a chat model, an embedding model (and, optionally, a rerank model). See [AI endpoints](#ai-endpoints). |
+| AI service | Any OpenAI-compatible service: your organization's gateway or a server you host (vLLM, Ollama, LM Studio, llama.cpp). It needs a base URL, an API key if it requires one, a chat model, an embedding model (and, optionally, a rerank model). See [AI endpoints](#ai-endpoints). |
 | Software | Docker with Compose v2, Python 3 (for the client scripts), `curl` |
 | Network | Reach the AI service from your computer (VPN if required). Internet is also needed to pull the container images. |
 | Computer | Developed and tested on an Apple Silicon Mac with Docker Desktop. Other platforms are untested. No GPU or large memory needed in this mode. |
@@ -202,8 +214,9 @@ Work Brain Trust calls these paths on the URLs you configure, with your key on e
 
 The URL is the base without `/v1`. If your service is not OpenAI-compatible (for example a native
 Azure OpenAI deployment path), put an OpenAI-compatible gateway in front of it; native paths are not
-supported. One API key is used for all three roles. Your platform team can give you the URLs, model
-names and the embedding vector size.
+supported. One API key is used for all three roles; leave it empty for a server that needs none. Your
+platform team (or your own server's settings) gives you the URLs, model names and the embedding vector
+size (`EMBED_DIM`).
 
 ## What gets sent to the AI service
 
@@ -219,16 +232,27 @@ produces many embedding and chat calls; see [usage and cost](docs/OPERATIONS.md#
 
 ## Local models (optional)
 
-For an Apple Silicon Mac with 48 GB or more of memory you can instead run open models locally through
-llama.cpp (Qwen3.6-35B-A3B, Qwen3-Embedding-4B, Qwen3-Reranker-0.6B, about 27 GB of downloads). Leave
-`AI_BACKEND` unset and follow [Run the models locally](docs/SETUP.md#appendix-run-the-models-locally).
-Nothing then leaves the computer.
+You do not need a company AI service. Two ways to keep everything on your own hardware:
+
+**A model server on your network (vLLM, Ollama, LM Studio, llama.cpp `llama-server`).** Any server that
+speaks the OpenAI API works like a gateway. Set `AI_BACKEND=remote`, point `LLM_URL` and `EMBED_URL`
+(and `RERANK_URL`) at it without `/v1` (for example `http://my-server:11434` for Ollama), set `LLM_MODEL`,
+`EMBED_MODEL` and `EMBED_DIM` to match, and leave `AI_API_KEY` empty if it needs none. If the server has
+no rerank endpoint, set `RERANK_ENABLED=false`. Chat has been run against a vLLM server in a real
+deployment (see [review mode](docs/REVIEW_MODE.md)); Ollama and LM Studio expose the same API but have
+not been tested here, so run `bash check_env.sh` and `python3 scripts/smoke_test.py` first.
+
+**Models on this Mac.** For an Apple Silicon Mac with 48 GB or more of memory you can run open models
+through llama.cpp (Qwen3.6-35B-A3B, Qwen3-Embedding-4B, Qwen3-Reranker-0.6B, about 27 GB of downloads).
+Leave `AI_BACKEND` unset and follow [Run the models locally](docs/SETUP.md#appendix-run-the-models-locally).
+
+Either way, nothing leaves your network.
 
 ## Documentation
 
 | Document | Contents |
 | --- | --- |
-| [Setup](docs/SETUP.md) | Connecting to your organization's AI API, first run, connecting clients, uninstalling, local-model appendix |
+| [Setup](docs/SETUP.md) | Connecting to an AI service (your organization's gateway or your own server), first run, connecting clients, uninstalling, local-model appendix |
 | [User guide](docs/USER_GUIDE.md) | Organizing the knowledge folder and using every feature |
 | [Configuration](docs/CONFIGURATION.md) | Every setting, with defaults |
 | [API reference](docs/API_REFERENCE.md) | Every HTTP endpoint |
@@ -257,7 +281,7 @@ Nothing then leaves the computer.
   (smoke test, `check_env.sh` and the client modules). **It has not been verified against a real
   organization's AI service.** Run `bash check_env.sh` and `python3 scripts/smoke_test.py` against yours
   before relying on it.
-- Answer quality depends on the models your organization provides; spot-check answers against their
+- Answer quality depends on the models you connect; spot-check answers against their
   `[Sources]`, and use [golden questions](docs/EVALUATION.md) to measure it on your own documents.
 
 Built on [NeuralForge](https://github.com/NathanMaine/neuralforge) (Apache 2.0; this derivative is
