@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed (golden scoring: per-unit slashes and old figures named as old)
+
+- A slash unit is read like "per": `$317-$347/month` equals `$317 to $347 a month` (`/mo`, `/yr`, `/day`, `/week`, `/hr` too).
+- An old figure that the answer names as old (in its own sentence, or under a heading or lead-in line that does) is reported as "quoted but labelled as old" and is no longer counted as a leak or listed as a miss. One unlabelled mention still counts. This makes "old figures stated" lower than in earlier reports for the same answers, so do not compare the rate across the change.
+
 ### Changed (chat shows more passages; scoring reads figures by meaning)
 
 - Chat now shows the model **12 passages instead of 8** (`CHAT_PASSAGES`). New `CHAT_MAX_PER_DOCUMENT` (default 0, off) caps passages per file.

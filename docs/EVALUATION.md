@@ -25,9 +25,9 @@ JSON Lines, one question per line. Blank lines and lines starting with `#` are s
 | `question` | Asked exactly as written |
 | `category` | `lookup` (one fact in one place), `version` (an old document says something different), `decision` (a "what should we do" question; the only category review mode runs on by default) |
 | `expected_sources` | Paths, relative to the knowledge folder, written exactly as the index names them (no `./`, no `..`, same letter case; `verify` rejects anything else). Where the answer lives. A search "hits" when any of them is among the top results |
-| `expected_facts` | Text that must appear (search: in the top passages; chat and review: in the answer). Case, quote style, dashes and spacing are ignored, `$317-$347 per month` and `$317 to $347 a month` count as the same figure (money ranges and small number ranges such as `8-10` are read as "to"; "per" is read as "a"; dates are left alone). It must match as a whole token: `10` is not found in `100 hours`, and `45,000` is not found in `$145,000`. Write other wordings of one claim as alternatives separated by ` \| `, for example `"belong to you \| assigned to you"`: any one is enough. In `forbidden_facts` any one alternative counts as the old figure being stated |
+| `expected_facts` | Text that must appear (search: in the top passages; chat and review: in the answer). Case, quote style, dashes and spacing are ignored, `$317-$347 per month`, `$317-$347/mo` and `$317 to $347 a month` count as the same figure (money ranges and small number ranges such as `8-10` are read as "to"; "per" and a slash unit such as `/month`, `/mo`, `/yr` or `/hr` are read as "a month", "a year", "an hour"; dates are left alone). It must match as a whole token: `10` is not found in `100 hours`, and `45,000` is not found in `$145,000`. Write other wordings of one claim as alternatives separated by ` \| `, for example `"belong to you \| assigned to you"`: any one is enough. In `forbidden_facts` any one alternative counts as the old figure being stated |
 | `forbidden_sources` | Older or wrong documents. Listing one in an answer's `[Sources]` without the `(superseded)` mark is counted |
-| `forbidden_facts` | Text from those documents that must not appear in the answer |
+| `forbidden_facts` | Text from those documents that must not appear in the answer as the current figure. An answer that quotes one and names it as old is not counted as a leak: the figure's own sentence says so (`earlier`, `previous`, `superseded`, `old`, `no longer`, `used to`, `replaced`, `outdated`, `history`), or it sits under a heading or a line ending in a colon that does. A version tag such as `v1.6` does not count as a label. One unlabelled mention is enough for a leak |
 | `notes` | Free text |
 
 At least one of `expected_sources` or `expected_facts` is required.
@@ -69,7 +69,7 @@ If the instance requires a token, set `FORGE_API_TOKEN` in the environment.
 | Mode | Numbers |
 | --- | --- |
 | search | `hit rate` (an expected source is in the top k), `facts present` (every expected fact is in the top passages), `MRR` (how high the first expected source ranks; 1.0 is always first), and how often a forbidden source shows up |
-| chat, review | fact rate (every expected fact in the answer), forbidden fact rate (an old figure leaked into the answer), source rate (an expected source is in the `[Sources]` list), and how often a superseded document is listed without its mark |
+| chat, review | fact rate (every expected fact in the answer), forbidden fact rate (an old figure stated as current; figures quoted but labelled as old are counted separately and are not a miss), source rate (an expected source is in the `[Sources]` list), and how often a superseded document is listed without its mark |
 
 A question that errors (timeout, bad reply) counts as a miss and the error is shown. The exit code is 1 when any question
 errored or when nothing was scored (for example `--mode review` on a set with no `decision` questions), so an outage or a
