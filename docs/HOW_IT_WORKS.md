@@ -150,6 +150,9 @@ if `CONTRADICTION_CHECK_ON_INGEST=true`.
 2. For each, find the 4 most similar chunks from other documents (`CONTRADICTION_NEIGHBORS`),
    without reranking. Pairs with similarity under 0.55 are dropped, and so are pairs whose text is
    identical apart from the title line (a copy or another format of the same file cannot conflict).
+   Pairs are also dropped when either file is an older version or sits in an archive folder (see
+   [Version awareness](VERSION_AWARENESS.md)): an old version disagreeing with the current one is the
+   version history, not a conflict. A file that is itself old is not checked at all.
 3. Keep the 12 most similar pairs. This cap bounds the cost.
 4. For each pair, ask the chat model whether the two passages make incompatible claims about
    the same subject, such as different dates, owners, numbers, designs or decisions. The prompt

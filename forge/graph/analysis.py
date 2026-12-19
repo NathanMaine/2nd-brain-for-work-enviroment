@@ -22,7 +22,7 @@ from typing import Optional
 import numpy as np
 
 import forge.config as config
-from forge.core import llm_client, qdrant_client, retrieval
+from forge.core import llm_client, qdrant_client, retrieval, versions
 from forge.graph.models import EdgeSource, EdgeType, NodeType
 
 logger = logging.getLogger(__name__)
@@ -487,7 +487,8 @@ async def check_document_contradictions(
 
     Cost is bounded: at most *max_chunks* chunks of the document (default
     ``CONTRADICTION_MAX_CHUNKS``) and *max_pairs* LLM calls.  Pairs below *min_similarity* (cosine) are
-    skipped because dissimilar passages rarely talk about the same thing.
+    skipped because dissimilar passages rarely talk about the same thing, and so are pairs where either
+    file is an older version or in an archive folder (see :mod:`forge.core.versions`).
 
     Edges in *stale* quote text that has since changed, so a conflict they
     describe is recorded again instead of being treated as already known.
@@ -497,6 +498,9 @@ async def check_document_contradictions(
     # Whole documents: fetch and compare in a thread so the server keeps answering.
     every = await asyncio.to_thread(qdrant_client.get_document_chunks, document_id)
     own = every[:config.CONTRADICTION_MAX_CHUNKS if max_chunks is None else max_chunks]
+    # An older version or archived file disagreeing with a newer one is history, not a conflict.
+    if own and versions.is_superseded(own[0]["payload"].get("source", "")):
+        own = []
     pairs: list[tuple[float, dict, dict]] = []
     targets = _stale_targets(engine, document_id, stale)
     recheck = await asyncio.to_thread(_stale_pairs, targets, every)
@@ -510,6 +514,8 @@ async def check_document_contradictions(
         )
         for hit in hits:
             if float(hit.get("score", 0.0)) < min_similarity:
+                continue
+            if versions.is_superseded(hit.get("source", "")):
                 continue
             key = (chunk["id"], hit.get("id"))
             if key in seen:
