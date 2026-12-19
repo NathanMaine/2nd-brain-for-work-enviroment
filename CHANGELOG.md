@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed (conflict check leaves out older versions and archived files)
+
+- The check no longer compares a document with an older version of a file or with anything in an archive folder, and does not check a document that is itself old. An old version disagreeing with the current one is the version history, not a conflict. Existing conflict edges are not changed. Version tags written `v1_4` and differently named copies (for example `_hosted` against `_with_notes`) are not recognised as versions.
+
+
 ### Fixed (conflict check no longer spends model calls on identical passages)
 
 - Two passages with the same text (a copy of a file, or the same file as .docx and .pdf) cannot disagree, but they were the most similar pairs and could fill the 12 model calls per document. They are now skipped before the model is asked, and the next most similar pairs take their place.
