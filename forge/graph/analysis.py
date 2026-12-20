@@ -460,6 +460,8 @@ def _stale_pairs(targets: list[tuple[str, list]], own: list[dict]) -> list[tuple
     pairs: list[tuple[dict, dict]] = []
     for other, evidence in targets:
         theirs = qdrant_client.get_document_chunks(other)
+        if theirs and versions.is_superseded(theirs[0]["payload"].get("source", "")):
+            continue  # a conflict with an older version or an archived file is version history
         quoted = [c for c in theirs if str(c.get("id")) in evidence] or theirs
         pairs.extend(_closest(own, quoted))
     return pairs
@@ -498,11 +500,13 @@ async def check_document_contradictions(
     # Whole documents: fetch and compare in a thread so the server keeps answering.
     every = await asyncio.to_thread(qdrant_client.get_document_chunks, document_id)
     own = every[:config.CONTRADICTION_MAX_CHUNKS if max_chunks is None else max_chunks]
-    # An older version or archived file disagreeing with a newer one is history, not a conflict.
-    if own and versions.is_superseded(own[0]["payload"].get("source", "")):
+    # An older version or archived file disagreeing with a newer one is history, not a conflict:
+    # neither new pairs nor the re-check of its old conflicts are asked about.
+    old = bool(every) and versions.is_superseded(every[0]["payload"].get("source", ""))
+    if old:
         own = []
     pairs: list[tuple[float, dict, dict]] = []
-    targets = _stale_targets(engine, document_id, stale)
+    targets = [] if old else _stale_targets(engine, document_id, stale)
     recheck = await asyncio.to_thread(_stale_pairs, targets, every)
     seen: set[tuple] = {(a.get("id"), b.get("id")) for a, b in recheck}
     for chunk in own:
