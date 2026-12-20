@@ -4,7 +4,7 @@
 
 ### Changed (conflict check leaves out older versions and archived files)
 
-- The check no longer compares a document with an older version of a file or with anything in an archive folder, and does not check a document that is itself old. An old version disagreeing with the current one is the version history, not a conflict. Existing conflict edges are not changed. Version tags written `v1_4` and differently named copies (for example `_hosted` against `_with_notes`) are not recognised as versions.
+- The check no longer compares a document with an older version of a file or with anything in an archive folder, and does not check a document that is itself old. An old version disagreeing with the current one is the version history, not a conflict. Existing conflict edges are not changed by the release itself; when such a document is edited later, its old conflicts with an older version or an archived file are retired and not asked about again, as the re-check of old conflicts follows the same rule. Version tags written `v1_4` and differently named copies (for example `_hosted` against `_with_notes`) are not recognised as versions.
 
 
 ### Fixed (conflict check no longer spends model calls on identical passages)
@@ -13,7 +13,7 @@
 
 ### Added (conflict check can read more of a long document)
 
-- New `CONTRADICTION_MAX_CHUNKS` (default 8, unchanged behaviour). The conflict check compared only the first 8 passages of each document, so the rest of a long document was never compared. A larger value picks the 12 most similar pairs from the whole document, so model calls per document stay capped at 12 and the added cost is local vector searches. It applies to documents checked after the change.
+- New `CONTRADICTION_MAX_CHUNKS` (default 8, unchanged behaviour). The conflict check compared only the first 8 passages of each document, so the rest of a long document was never compared. A larger value picks the 12 most similar pairs from that many passages at the start of the document (a document longer than the setting is still read only up to it), so model calls per document stay capped at 12 and the added cost is local vector searches. It applies to documents checked after the change.
 
 ### Changed (golden scoring: per-unit slashes and old figures named as old)
 

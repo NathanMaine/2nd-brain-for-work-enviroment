@@ -152,7 +152,7 @@ if `CONTRADICTION_CHECK_ON_INGEST=true`.
    identical apart from the title line (a copy or another format of the same file cannot conflict).
    Pairs are also dropped when either file is an older version or sits in an archive folder (see
    [Version awareness](VERSION_AWARENESS.md)): an old version disagreeing with the current one is the
-   version history, not a conflict. A file that is itself old is not checked at all.
+   version history, not a conflict. A file that is itself old is not checked at all. When a document is edited, the re-check of its old conflicts follows the same rule: one with an older version or an archived file is retired, not asked about again.
 3. Keep the 12 most similar pairs. This cap bounds the cost.
 4. For each pair, ask the chat model whether the two passages make incompatible claims about
    the same subject, such as different dates, owners, numbers, designs or decisions. The prompt
@@ -167,8 +167,8 @@ for the top passages on a topic. `GET /api/graph/contradictions` lists the store
 when the same two nodes also agree on another topic, both are shown together.
 
 Limits: only passages that are similar enough (0.55 or more) are compared, so a conflict
-between passages worded very differently can be missed. Only the first 8 chunks of a long
-document are checked at ingest. Whether two claims truly conflict is the chat model's
+between passages worded very differently can be missed. Only the first `CONTRADICTION_MAX_CHUNKS` passages
+(8 by default) of a long document are checked, so a conflict later in a long file can be missed. Whether two claims truly conflict is the chat model's
 judgement; the stored evidence lets you check it.
 
 ## Relationships
