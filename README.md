@@ -1,5 +1,7 @@
 # Work Brain Trust
 
+![Work Brain Trust: a pile of versioned documents sorted so the current one rises, older versions are stamped superseded, and the answer links to cited sources](assets/banner.jpeg)
+
 **A version-aware, source-cited knowledge sidecar for messy document folders. It answers questions
 with a list of the source documents, tells current versions from superseded ones, and flags documents
 that conflict. It runs on any OpenAI-compatible AI service: your organization's gateway, or models you
