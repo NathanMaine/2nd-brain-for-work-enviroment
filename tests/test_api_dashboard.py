@@ -4,6 +4,13 @@ from unittest.mock import patch, MagicMock
 from fastapi.testclient import TestClient
 
 
+@pytest.fixture(autouse=True)
+def _no_facet_by_default():
+    """Tests never reach a real Qdrant: the one-request count reports "unavailable" unless a test sets it."""
+    with patch("forge.core.qdrant_client.count_chunks_by_expert", return_value=None):
+        yield
+
+
 @pytest.fixture
 def mock_engine():
     """Create a mock graph engine with test data."""
@@ -193,3 +200,23 @@ class TestExpertDetailEndpoint:
             data = client.get("/api/expert/alice-expert").json()
         assert data["rankings"] == []
 
+
+
+class TestExpertsChunkCountsInOneRequest:
+    def test_uses_one_request_not_one_per_expert(self, client, mock_engine):
+        names = [e.name for e in mock_engine.get_all_experts()]
+        assert names, "the fixture should provide at least one expert"
+        counts = {name: 7 for name in names}
+        with patch("forge.core.qdrant_client.count_chunks_by_expert", return_value=counts) as by_expert, \
+             patch("forge.core.qdrant_client.count_chunks_for_expert") as per_expert:
+            data = client.get("/api/experts").json()
+        by_expert.assert_called_once()
+        per_expert.assert_not_called()
+        assert [e["chunk_count"] for e in data["experts"]] == [7] * len(names)
+
+    def test_an_expert_with_no_chunks_is_zero(self, client):
+        with patch("forge.core.qdrant_client.count_chunks_by_expert", return_value={}), \
+             patch("forge.core.qdrant_client.count_chunks_for_expert") as per_expert:
+            data = client.get("/api/experts").json()
+        per_expert.assert_not_called()
+        assert all(e["chunk_count"] == 0 for e in data["experts"])

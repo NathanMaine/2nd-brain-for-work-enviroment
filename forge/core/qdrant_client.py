@@ -137,6 +137,32 @@ def count_chunks_for_expert(creator: str) -> int:
         return 0
 
 
+_FACET_LIMIT = 10000
+
+
+def count_chunks_by_expert() -> dict[str, int] | None:
+    """Chunks per expert/creator from a single Qdrant request, or None when that cannot be known.
+
+    Uses the facet API (Qdrant 1.12 or newer) on the indexed ``creator`` field. Returns None when
+    the request fails, the server does not support it, or there are so many creators that the
+    answer might be cut off; callers then fall back to :func:`count_chunks_for_expert`.
+    Experts with no chunks are absent from the result.
+    """
+    try:
+        resp = _post(
+            f"/collections/{QDRANT_COLLECTION}/facet",
+            json={"key": "creator", "limit": _FACET_LIMIT, "exact": True},
+        )
+        resp.raise_for_status()
+        hits = resp.json()["result"]["hits"]
+        if len(hits) >= _FACET_LIMIT:
+            return None
+        return {str(hit["value"]): int(hit["count"]) for hit in hits}
+    except (httpx.HTTPError, ValueError, TypeError, KeyError):
+        logger.warning("Could not count chunks per expert in one request", exc_info=True)
+        return None
+
+
 def get_all_expert_names() -> list[str]:
     """Return a deduplicated, sorted list of all expert/creator names.
 

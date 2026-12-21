@@ -569,3 +569,49 @@ class TestQueryApi:
         assert kwargs["json"]["limit"] == 3
         assert kwargs["json"]["filter"] == {"must": [{"key": "creator", "match": {"value": "alpha"}}]}
         assert hits[0]["text"] == "hello" and hits[0]["score"] == 0.7
+
+
+class TestCountChunksByExpert:
+    def _resp(self, hits):
+        resp = MagicMock()
+        resp.raise_for_status.return_value = None
+        resp.json.return_value = {"result": {"hits": hits}}
+        return resp
+
+    def test_one_request_returns_every_count(self):
+        from forge.core import qdrant_client as qc
+        hits = [{"value": "Alice", "count": 12}, {"value": "Bob", "count": 3}]
+        with patch.object(qc, "_post", return_value=self._resp(hits)) as post:
+            assert qc.count_chunks_by_expert() == {"Alice": 12, "Bob": 3}
+        post.assert_called_once()
+        assert post.call_args[0][0].endswith("/facet")
+        assert post.call_args[1]["json"]["key"] == "creator"
+        assert post.call_args[1]["json"]["exact"] is True
+
+    def test_failure_returns_none_so_the_caller_can_fall_back(self):
+        import httpx
+        from forge.core import qdrant_client as qc
+        with patch.object(qc, "_post", side_effect=httpx.ConnectError("down")):
+            assert qc.count_chunks_by_expert() is None
+
+    def test_an_old_server_without_the_facet_api_returns_none(self):
+        import httpx
+        from forge.core import qdrant_client as qc
+        resp = MagicMock()
+        resp.raise_for_status.side_effect = httpx.HTTPStatusError("404", request=MagicMock(), response=MagicMock())
+        with patch.object(qc, "_post", return_value=resp):
+            assert qc.count_chunks_by_expert() is None
+
+    def test_a_possibly_truncated_answer_returns_none(self):
+        from forge.core import qdrant_client as qc
+        hits = [{"value": f"e{i}", "count": 1} for i in range(qc._FACET_LIMIT)]
+        with patch.object(qc, "_post", return_value=self._resp(hits)):
+            assert qc.count_chunks_by_expert() is None
+
+    def test_a_malformed_reply_returns_none(self):
+        from forge.core import qdrant_client as qc
+        resp = MagicMock()
+        resp.raise_for_status.return_value = None
+        resp.json.return_value = {"unexpected": True}
+        with patch.object(qc, "_post", return_value=resp):
+            assert qc.count_chunks_by_expert() is None

@@ -50,25 +50,37 @@ async def get_dashboard():
     }
 
 
+def _chunk_counts(names: list[str]) -> dict[str, int]:
+    """Chunks per expert name: one Qdrant request, or one request per expert when that is unavailable."""
+    from forge.core import qdrant_client
+
+    counts = qdrant_client.count_chunks_by_expert()
+    if counts is not None:
+        return {name: counts.get(name, 0) for name in names}
+    result = {}
+    for name in names:
+        try:
+            result[name] = qdrant_client.count_chunks_for_expert(name)
+        except Exception:  # one expert's count must not break the list
+            logger.warning("Could not count chunks for %r", name, exc_info=True)
+            result[name] = 0
+    return result
+
+
 @router.get("/experts")
 async def list_experts():
     """List all expert nodes with chunk counts."""
     from forge.api.main import get_graph_engine
-    from forge.core import qdrant_client
 
     engine = get_graph_engine()
     if engine is None:
         return {"experts": []}
 
     experts = engine.get_all_experts()
+    chunk_counts = _chunk_counts([expert.name for expert in experts])
     result = []
     for expert in experts:
-        chunk_count = 0
-        try:
-            chunk_count = qdrant_client.count_chunks_for_expert(expert.name)
-        except Exception:  # one expert's count must not break the list
-            logger.warning("Could not count chunks for %r", expert.name, exc_info=True)
-
+        chunk_count = chunk_counts[expert.name]
         slug = slugify(expert.name)
         edge_count = len(engine.store.get_edges_for_node(expert.id))
 
