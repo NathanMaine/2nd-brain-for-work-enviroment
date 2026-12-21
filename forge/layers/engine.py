@@ -122,8 +122,7 @@ async def get_context(
         if graph_text:
             layers_used.append(1)
             # Extract expert names from graph context
-            for ranking in _get_expert_rankings(query, graph_engine, expert_filter):
-                experts_seen.add(ranking)
+            experts_seen.update(_get_expert_rankings(query, graph_engine, expert_filter))
 
     graph_tokens = estimate_tokens(graph_text)
 
@@ -148,47 +147,26 @@ async def get_context(
     # ----------------------------------------------------------
     # Layer 2: Retrieved chunks
     # ----------------------------------------------------------
-    if max_layer >= 2 and search_fn is not None:
-        layer2_budget = budget.get(2, 0)
-        if layer2_budget > 0:
-            try:
-                chunks = await search_fn(query, limit=passages, expert=expert_filter)
-                if chunks:
-                    chunk_texts = _format_chunks(chunks)
-                    for c in chunks:
-                        expert = c.get("expert", "")
-                        if expert:
-                            experts_seen.add(expert)
-
-                    combined = "\n\n".join(chunk_texts)
-                    if compress_chunks:
-                        combined = compress(combined, level=1)
-
-                    ctx.layer_2 = truncate_to_budget(combined, layer2_budget)
-                    layers_used.append(2)
-            except Exception:
-                logger.exception("Layer 2 search failed")
+    if max_layer >= 2 and search_fn is not None and budget.get(2, 0) > 0:
+        text = await _retrieved_layer(
+            search_fn, query, limit=passages, expert_filter=expert_filter, budget=budget[2],
+            experts_seen=experts_seen, compress_chunks=compress_chunks, name="Layer 2 search",
+        )
+        if text is not None:
+            ctx.layer_2 = text
+            layers_used.append(2)
 
     # ----------------------------------------------------------
     # Layer 3: Deep search (uncompressed)
     # ----------------------------------------------------------
-    if max_layer >= 3 and deep_search_fn is not None:
-        layer3_budget = budget.get(3, 0)
-        if layer3_budget > 0:
-            try:
-                deep_chunks = await deep_search_fn(query, limit=5, expert=expert_filter)
-                if deep_chunks:
-                    chunk_texts = _format_chunks(deep_chunks)
-                    for c in deep_chunks:
-                        expert = c.get("expert", "")
-                        if expert:
-                            experts_seen.add(expert)
-
-                    combined = "\n\n".join(chunk_texts)
-                    ctx.layer_3 = truncate_to_budget(combined, layer3_budget)
-                    layers_used.append(3)
-            except Exception:
-                logger.exception("Layer 3 deep search failed")
+    if max_layer >= 3 and deep_search_fn is not None and budget.get(3, 0) > 0:
+        text = await _retrieved_layer(
+            deep_search_fn, query, limit=5, expert_filter=expert_filter, budget=budget[3],
+            experts_seen=experts_seen, compress_chunks=False, name="Layer 3 deep search",
+        )
+        if text is not None:
+            ctx.layer_3 = text
+            layers_used.append(3)
 
     # ----------------------------------------------------------
     # Finalize
@@ -208,6 +186,31 @@ async def get_context(
 # ------------------------------------------------------------------
 # Internal helpers
 # ------------------------------------------------------------------
+
+async def _retrieved_layer(
+    search, query: str, *, limit: int, expert_filter: str | None, budget: int,
+    experts_seen: set[str], compress_chunks: bool, name: str,
+) -> str | None:
+    """The text of a retrieval layer, or None when it found nothing or failed.
+
+    *search* is called as ``search(query, limit=..., expert=...)``. The experts of the chunks it
+    returns are added to *experts_seen*. A failure is logged and leaves the layer out; the other
+    layers are still built.
+    """
+    try:
+        chunks = await search(query, limit=limit, expert=expert_filter)
+        if not chunks:
+            return None
+        chunk_texts = _format_chunks(chunks)
+        experts_seen.update(c["expert"] for c in chunks if c.get("expert"))
+        combined = "\n\n".join(chunk_texts)
+        if compress_chunks:
+            combined = compress(combined, level=1)
+        return truncate_to_budget(combined, budget)
+    except Exception:
+        logger.exception("%s failed", name)
+        return None
+
 
 def _graph_topics(query: str) -> list[str]:
     """Topics to look up in the graph: the full query, then its keywords.
