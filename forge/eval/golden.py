@@ -176,18 +176,19 @@ def verify_set(questions: list[Question], knowledge_dir: str) -> list[str]:
     """Problems found in *questions* when checked against the files; empty when the set is sound."""
     root, problems = Path(knowledge_dir), []
     cache: dict[str, tuple[str | None, str | None]] = {}
-    for q in questions:
-        def texts(paths):
-            found = []
-            for rel in paths:
-                text, problem = _read(root, rel, cache)
-                if problem:
-                    problems.append(f"{q.id}: {problem}")
-                else:
-                    found.append(text)
-            return found
 
-        expected, forbidden = texts(q.expected_sources), texts(q.forbidden_sources)
+    def texts(qid, paths):
+        found = []
+        for rel in paths:
+            text, problem = _read(root, rel, cache)
+            if problem:
+                problems.append(f"{qid}: {problem}")
+            else:
+                found.append(text)
+        return found
+
+    for q in questions:
+        expected, forbidden = texts(q.id, q.expected_sources), texts(q.id, q.forbidden_sources)
         for both in sorted(set(q.expected_sources) & set(q.forbidden_sources)):
             problems.append(f"{q.id}: {both} is both expected and forbidden")
         if q.expected_facts and not q.expected_sources:
@@ -225,10 +226,8 @@ _SOURCES_TAIL = re.compile(r"\[Sources\]\s*\n((?:\s*- .*(?:\n|$))+)")
 
 
 def _last_footer(answer: str):
-    match = None
-    for match in _SOURCES_TAIL.finditer(answer or ""):
-        pass
-    return match
+    matches = list(_SOURCES_TAIL.finditer(answer or ""))
+    return matches[-1] if matches else None
 
 
 def parse_sources(answer: str) -> list[tuple[str, bool]]:
