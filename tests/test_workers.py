@@ -61,7 +61,7 @@ class TestScheduler:
         # Reset the singleton
         sched_module._scheduler = None
 
-        scheduler = start_scheduler()
+        start_scheduler()
 
         mock_instance.add_job.assert_called()
         mock_instance.start.assert_called_once()
@@ -78,7 +78,7 @@ class TestScheduler:
         MockScheduler.return_value = mock_instance
         sched_module._scheduler = mock_instance
 
-        scheduler = start_scheduler()
+        start_scheduler()
 
         # Should not add jobs or start again
         mock_instance.add_job.assert_not_called()

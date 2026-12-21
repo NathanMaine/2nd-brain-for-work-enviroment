@@ -311,7 +311,7 @@ class TestSelfCorrection:
     @pytest.mark.asyncio
     async def test_max_retries_on_failure(self):
         gen_fn = AsyncMock(side_effect=RuntimeError("fail"))
-        result = await self_correction(
+        await self_correction(
             {"query": "test"}, "bad", True, generate_fn=gen_fn, max_retries=2
         )
         assert gen_fn.call_count == 2

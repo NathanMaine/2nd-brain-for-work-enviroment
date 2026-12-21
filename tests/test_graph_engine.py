@@ -126,7 +126,7 @@ class TestMutations:
     def test_add_edge_tracks_pending(self, engine):
         n1 = engine.add_node(name="A", node_type=NodeType.concept)
         n2 = engine.add_node(name="B", node_type=NodeType.concept)
-        e = engine.add_edge(source_id=n1.id, target_id=n2.id, edge_type=EdgeType.related_to)
+        engine.add_edge(source_id=n1.id, target_id=n2.id, edge_type=EdgeType.related_to)
         assert len(engine._pending_edges) == 1
 
     def test_add_edge_updates_graph_incrementally(self, engine):

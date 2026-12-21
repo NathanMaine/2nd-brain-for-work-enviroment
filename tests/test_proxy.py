@@ -131,6 +131,9 @@ class TestChatCompletions:
                 ],
             })
         assert resp.status_code == 200
+        sent = mock_llm.call_args.args[0]
+        assert {"role": "system", "content": "You are helpful"} in sent
+        assert sent[-1] == {"role": "user", "content": "Hello"}
 
     def test_no_user_message_passthrough(self, client):
         with patch("forge.core.llm_client.chat_completion", new_callable=AsyncMock, return_value=_llm_response()):
@@ -146,7 +149,7 @@ class TestContextInjection:
             query="test", layer_0="identity", layer_2="some context",
             total_tokens=50, layers_used=[0, 2], experts_referenced=["Alice"],
         )
-        with patch("forge.core.llm_client.chat_completion", new_callable=AsyncMock, return_value=_llm_response()) as mock_llm, \
+        with patch("forge.core.llm_client.chat_completion", new_callable=AsyncMock, return_value=_llm_response()), \
              patch("forge.layers.engine.get_context", new_callable=AsyncMock, return_value=ctx), \
              patch("forge.core.embeddings.get_embedding", new_callable=AsyncMock, return_value=[0.1]*768), \
              patch("forge.core.qdrant_client.search_vectors", return_value=[]):
@@ -266,9 +269,10 @@ class TestErrorHandling:
                 "max_tokens": 500,
             })
         assert resp.status_code == 200
+        assert mock_llm.call_args.kwargs["max_tokens"] == 500
 
     def test_temperature_forwarded(self, client):
-        with patch("forge.core.llm_client.chat_completion", new_callable=AsyncMock, return_value=_llm_response()), \
+        with patch("forge.core.llm_client.chat_completion", new_callable=AsyncMock, return_value=_llm_response()) as mock_llm, \
              patch("forge.layers.engine.get_context", new_callable=AsyncMock, return_value=LayeredContext(query="x")), \
              patch("forge.core.embeddings.get_embedding", new_callable=AsyncMock, return_value=[0.1]*768), \
              patch("forge.core.qdrant_client.search_vectors", return_value=[]):
@@ -277,6 +281,7 @@ class TestErrorHandling:
                 "temperature": 0.2,
             })
         assert resp.status_code == 200
+        assert mock_llm.call_args.kwargs["temperature"] == 0.2
 
     def test_malformed_result_does_not_crash(self, client):
         """When the LLM returns a response without choices, output rail is skipped."""
