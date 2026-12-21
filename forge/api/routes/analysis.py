@@ -77,7 +77,7 @@ async def review_a_question(req: ReviewRequest):
     try:
         result = await review.run_review(question)
     except RetrievalUnavailable as exc:
-        raise HTTPException(status_code=503, detail=f"Search unavailable: {exc}")
+        raise HTTPException(status_code=503, detail=f"Search unavailable: {exc}") from exc
     if result["status"] == "failed":
         return JSONResponse(status_code=502, content={
             "error": result["reason"], "failed_step": result["failed_step"]})
@@ -109,10 +109,10 @@ async def scan(req: ScanRequest):
     try:
         conflicts = await scan_contradictions(_engine(), req.topic, limit=req.limit, max_pairs=req.max_pairs)
     except RetrievalUnavailable as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ContradictionCheckIncomplete as exc:
         if exc.unchecked == exc.total:
-            raise HTTPException(status_code=503, detail=str(exc))
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         return {"topic": req.topic, "conflicts": exc.conflicts, "count": len(exc.conflicts),
                 "incomplete": True, "unchecked_pairs": exc.unchecked}
     return {"topic": req.topic, "conflicts": conflicts, "count": len(conflicts)}
@@ -129,7 +129,7 @@ async def add_note(req: NoteRequest):
             title=req.title, check_contradictions=req.check_contradictions,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/ingest/folder/sync")

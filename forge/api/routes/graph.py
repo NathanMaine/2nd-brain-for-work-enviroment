@@ -61,7 +61,7 @@ async def create_node(req: CreateNodeRequest):
     try:
         node_type = NodeType(req.node_type)
     except ValueError:
-        raise HTTPException(status_code=400, detail=f"Invalid node_type: {req.node_type}")
+        raise HTTPException(status_code=400, detail=f"Invalid node_type: {req.node_type}") from None
 
     try:
         node = engine.add_node(
@@ -71,7 +71,7 @@ async def create_node(req: CreateNodeRequest):
             metadata=req.metadata,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     engine.store.save()
     return node.model_dump()
 
@@ -137,7 +137,7 @@ async def create_edge(req: CreateEdgeRequest):
     try:
         edge_type = EdgeType(req.edge_type)
     except ValueError:
-        raise HTTPException(status_code=400, detail=f"Invalid edge_type: {req.edge_type}")
+        raise HTTPException(status_code=400, detail=f"Invalid edge_type: {req.edge_type}") from None
 
     try:
         source_enum = EdgeSource(req.source)
@@ -337,7 +337,7 @@ async def get_timeline(
     try:
         dated = engine.timeline(since, topic=topic, basis=basis)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {
         "since": since,
         "topic": topic,

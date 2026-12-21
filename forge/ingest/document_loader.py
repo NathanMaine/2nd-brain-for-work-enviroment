@@ -66,8 +66,8 @@ def load_pdf(filepath: str) -> dict:
     _check_exists(filepath)
     try:
         import fitz  # PyMuPDF
-    except ImportError:
-        raise ImportError("PyMuPDF (fitz) is required to load PDFs: pip install pymupdf")
+    except ImportError as exc:
+        raise ImportError("PyMuPDF (fitz) is required to load PDFs: pip install pymupdf") from exc
 
     doc = fitz.open(filepath)
     pages: list[str] = []
@@ -268,8 +268,8 @@ def load_pptx(filepath: str) -> dict:
     _check_exists(filepath)
     try:
         from pptx import Presentation
-    except ImportError:
-        raise ImportError("python-pptx is required to load PPTX files: pip install python-pptx")
+    except ImportError as exc:
+        raise ImportError("python-pptx is required to load PPTX files: pip install python-pptx") from exc
 
     prs = Presentation(filepath)
     blocks: list[str] = []
@@ -316,8 +316,8 @@ def load_xlsx(filepath: str) -> dict:
     _check_exists(filepath)
     try:
         import openpyxl
-    except ImportError:
-        raise ImportError("openpyxl is required to load XLSX files: pip install openpyxl")
+    except ImportError as exc:
+        raise ImportError("openpyxl is required to load XLSX files: pip install openpyxl") from exc
 
     wb = openpyxl.load_workbook(filepath, read_only=True, data_only=True)
     blocks: list[str] = []
@@ -428,8 +428,8 @@ def load_html(filepath: str) -> dict:
 
     try:
         import trafilatura
-    except ImportError:
-        raise ImportError("trafilatura is required to load HTML: pip install trafilatura")
+    except ImportError as exc:
+        raise ImportError("trafilatura is required to load HTML: pip install trafilatura") from exc
 
     html_content = _read_text(filepath)
 
