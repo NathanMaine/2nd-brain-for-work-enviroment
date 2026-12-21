@@ -1,5 +1,4 @@
 """Startup: Qdrant collection creation with retry."""
-from unittest.mock import MagicMock
 
 import pytest
 

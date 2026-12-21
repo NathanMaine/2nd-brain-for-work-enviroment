@@ -1,6 +1,5 @@
 """Search API route: hybrid retrieval (vector + BM25 + rerank) with layered context."""
 import logging
-from typing import Optional
 
 from fastapi import APIRouter, Query
 
@@ -20,7 +19,7 @@ def _extract_keywords(query: str) -> list[str]:
 async def search(
     q: str = Query(..., min_length=1, description="Search query"),
     limit: int = Query(SEARCH_DEFAULT_LIMIT, ge=1, le=100),
-    expert: Optional[str] = Query(None, description="Filter by expert name"),
+    expert: str | None = Query(None, description="Filter by expert name"),
     max_tokens: int = Query(4000, ge=100, le=32000),
     layers: int = Query(3, ge=0, le=3, description="Max layer depth (0-3)"),
     compress: bool = Query(False, description="Apply AAAK compression to layer 2 (rewrites text)"),

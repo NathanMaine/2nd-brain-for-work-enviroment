@@ -8,8 +8,7 @@ for contradictions against existing knowledge.
 import logging
 import os
 import re
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import datetime, UTC
 
 import forge.config as config
 from forge.graph.models import NodeType
@@ -30,8 +29,8 @@ async def add_note(
     text: str,
     entity: str,
     entity_type: str = "concept",
-    title: Optional[str] = None,
-    check_contradictions: Optional[bool] = None,
+    title: str | None = None,
+    check_contradictions: bool | None = None,
 ) -> dict:
     """Store a note about *entity*; returns ids, chunk count and any conflicts."""
     from forge.graph.analysis import ContradictionCheckIncomplete, check_document_contradictions
@@ -40,7 +39,7 @@ async def add_note(
     if not text:
         raise ValueError("note text is empty")
     node_type = NodeType(entity_type)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     title = title or text.splitlines()[0]
     title = redact(title)[0][:120]
 

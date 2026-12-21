@@ -5,7 +5,6 @@ for input validation (PII scrub, jailbreak detection) and output
 validation (hallucination check, attribution).
 """
 import logging
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +30,7 @@ async def check_response_output(
     query: str,
     response: str,
     guardrails_engine=None,
-    context: Optional[dict] = None,
+    context: dict | None = None,
 ) -> dict:
     """Run output guardrails on a response.
 
@@ -50,7 +49,7 @@ async def guarded_pipeline(
     query: str,
     guardrails_engine=None,
     generate_fn=None,
-    context: Optional[dict] = None,
+    context: dict | None = None,
 ) -> dict:
     """Full guarded generation: input -> generate -> output.
 

@@ -1,8 +1,6 @@
 """Comprehensive tests for forge.config — 40+ tests covering all config values."""
 import importlib
-import os
 
-import pytest
 
 
 def _reload_config(monkeypatch=None, env_overrides=None):

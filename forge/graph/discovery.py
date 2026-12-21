@@ -7,7 +7,6 @@ relationships.
 import logging
 import re
 from collections import Counter
-from typing import Optional
 
 from forge.config import DISCOVERY_CONFIDENCE_FLOOR
 from forge.core import llm_client, qdrant_client, retrieval
@@ -40,7 +39,7 @@ async def discover_pair(
     expert_a: str,
     expert_b: str,
     topic: str,
-) -> Optional[dict]:
+) -> dict | None:
     """Discover the relationship between two experts on a given topic.
 
     Retrieves the top chunks for each entity on the topic (hybrid search,

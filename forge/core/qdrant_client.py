@@ -5,7 +5,6 @@ All calls are wrapped in try/except with logging and graceful fallbacks.
 """
 import logging
 from array import array
-from typing import Optional
 
 import httpx
 
@@ -52,7 +51,7 @@ def _put(path: str, **kwargs) -> httpx.Response:
 # ---------------------------------------------------------------------------
 
 
-def get_collection_info() -> Optional[dict]:
+def get_collection_info() -> dict | None:
     """Return collection metadata, or ``None`` on any failure.
 
     Returns the ``result`` object from the Qdrant response which includes
@@ -145,7 +144,7 @@ def get_all_expert_names() -> list[str]:
     ``creator`` payload field from each.  Returns an empty list on error.
     """
     experts: set[str] = set()
-    offset: Optional[str | int] = None  # first call has no offset
+    offset: str | int | None = None  # first call has no offset
     try:
         while True:
             payload: dict = {
@@ -188,9 +187,9 @@ def get_all_expert_names() -> list[str]:
 def search_vectors(
     vector: list[float],
     limit: int = 10,
-    expert: Optional[str] = None,
-    must_filters: Optional[list[dict]] = None,
-    should_filters: Optional[list[dict]] = None,
+    expert: str | None = None,
+    must_filters: list[dict] | None = None,
+    should_filters: list[dict] | None = None,
 ) -> list[dict]:
     """Search the collection by vector similarity.
 

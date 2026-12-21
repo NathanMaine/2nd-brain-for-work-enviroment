@@ -283,7 +283,7 @@ def test_csv_cells_beyond_the_header_are_kept(tmp_path):
     ("cp1252.txt", "Café budget €5".encode("cp1252")),
     ("utf16.txt", "Café budget €5".encode("utf-16")),
     ("cp1252.csv", "item,cost\nCafé budget,€5\n".encode("cp1252")),
-    ("stray.md", "Café budget €5 ".encode("utf-8") + b"\xff"),
+    ("stray.md", "Café budget €5 ".encode() + b"\xff"),
 ])
 def test_text_files_in_other_encodings_are_readable(tmp_path, name, data):
     path = tmp_path / name

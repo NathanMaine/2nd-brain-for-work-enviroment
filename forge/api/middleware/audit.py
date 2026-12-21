@@ -4,7 +4,7 @@ import logging
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -35,7 +35,7 @@ class AuditMiddleware(BaseHTTPMiddleware):
             status = response.status_code if response else 500
 
             entry = {
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
                 "method": request.method,
                 "path": str(request.url.path),
                 "query": _redact_query(str(request.url.query)) if request.url.query else None,

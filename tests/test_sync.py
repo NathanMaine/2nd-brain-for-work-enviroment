@@ -3,7 +3,7 @@
 All Qdrant and embedding calls are mocked so no live services are needed.
 """
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 from forge.core.sync import DataSync
 from forge.graph.engine import GraphEngine

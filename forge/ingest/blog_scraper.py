@@ -8,12 +8,10 @@ import asyncio
 import ipaddress
 import json
 import logging
-import os
 import re
 import socket
 import time
 from pathlib import Path
-from typing import Optional
 from urllib.parse import urljoin, urlparse
 
 import requests
@@ -160,7 +158,7 @@ def load_sources() -> list[dict]:
     if not _SOURCES_PATH.exists():
         return []
     try:
-        with open(_SOURCES_PATH, "r") as f:
+        with open(_SOURCES_PATH) as f:
             data = json.load(f)
         if not isinstance(data, list):
             logger.warning("sources.json is not a list, returning empty")
@@ -414,7 +412,7 @@ def discover_articles(
 # ---------------------------------------------------------------------------
 
 
-def extract_article(url: str) -> Optional[dict]:
+def extract_article(url: str) -> dict | None:
     """Extract clean text from an article URL using trafilatura.
 
     Parameters
@@ -516,7 +514,7 @@ async def scrape_blog(
     skipped = 0
     missing = 0
 
-    def _fetch_politely(url: str) -> Optional[dict]:
+    def _fetch_politely(url: str) -> dict | None:
         time.sleep(SCRAPE_REQUEST_DELAY)
         return extract_article(url)
 

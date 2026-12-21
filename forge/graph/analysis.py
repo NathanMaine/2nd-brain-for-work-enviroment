@@ -17,7 +17,6 @@ failure degrades to "no result" rather than raising.
 """
 import asyncio
 import logging
-from typing import Optional
 
 import numpy as np
 
@@ -212,7 +211,7 @@ async def compare_entities(
 # Judge
 # ----------------------------------------------------------------------
 
-async def judge_against_chunks(claim: str, chunks: list[dict]) -> Optional[dict]:
+async def judge_against_chunks(claim: str, chunks: list[dict]) -> dict | None:
     """Judge *claim* against the given evidence chunks. None if the LLM fails."""
     if not chunks:
         return {"verdict": "insufficient", "confidence": 0.0,
@@ -238,8 +237,8 @@ async def judge_against_chunks(claim: str, chunks: list[dict]) -> Optional[dict]
 
 async def judge_claim(
     claim: str,
-    topic: Optional[str] = None,
-    expert: Optional[str] = None,
+    topic: str | None = None,
+    expert: str | None = None,
     limit: int = 6,
 ) -> dict:
     """Retrieve evidence for *claim* (or *topic*) and judge it."""
@@ -354,7 +353,7 @@ def _spread(pairs: list[tuple[int, int, dict, dict]]) -> list[tuple[dict, dict]]
 
 
 async def _check_pair(engine, chunk_a: dict, chunk_b: dict,
-                      stale: frozenset = frozenset()) -> Optional[dict]:
+                      stale: frozenset = frozenset()) -> dict | None:
     """LLM-check one passage pair; persist and return the conflict if found."""
     pa, pb = chunk_a["payload"], chunk_b["payload"]
     verdict = await llm_client.classify_json(CONFLICT_PROMPT.format(
@@ -479,8 +478,8 @@ def _body(text: str, title: str) -> str:
 async def check_document_contradictions(
     engine,
     document_id: str,
-    neighbors: Optional[int] = None,
-    max_chunks: Optional[int] = None,
+    neighbors: int | None = None,
+    max_chunks: int | None = None,
     max_pairs: int = 12,
     min_similarity: float = 0.55,
     stale: frozenset = frozenset(),

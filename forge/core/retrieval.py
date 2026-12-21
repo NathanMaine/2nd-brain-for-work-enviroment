@@ -7,8 +7,7 @@ MCP tools, compare/judge, contradiction checks) goes through
 import logging
 import os
 import re
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import datetime, UTC
 
 from forge.config import (
     BM25_MAX_KEYWORDS,
@@ -83,13 +82,13 @@ def _bm25_fuse(query: str, results: list[dict]) -> list[dict]:
     return fused
 
 
-def _modified(chunk: dict) -> Optional[float]:
+def _modified(chunk: dict) -> float | None:
     """The chunk's document modified time as a timestamp, or None when missing or unparseable."""
     try:
         when = datetime.fromisoformat(str(chunk.get("modified_at")))
     except (TypeError, ValueError):
         return None
-    return (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).timestamp()
+    return (when if when.tzinfo else when.replace(tzinfo=UTC)).timestamp()
 
 
 def newest_first(chunks: list[dict]) -> list[dict]:
@@ -110,11 +109,11 @@ def newest_first(chunks: list[dict]) -> list[dict]:
 async def hybrid_search(
     query: str,
     limit: int = 10,
-    expert: Optional[str] = None,
+    expert: str | None = None,
     use_rerank: bool = True,
-    exclude_document_id: Optional[str] = None,
-    candidates: Optional[int] = None,
-    vector: Optional[list[float]] = None,
+    exclude_document_id: str | None = None,
+    candidates: int | None = None,
+    vector: list[float] | None = None,
     strict: bool = False,
     per_document: int = 0,
 ) -> list[dict]:
@@ -221,7 +220,7 @@ def _mark_predating(query: str, results: list[dict]) -> None:
             r["predates_current_version"] = True
 
 
-def make_search_fn(use_rerank: bool = True, errors: Optional[list[str]] = None):
+def make_search_fn(use_rerank: bool = True, errors: list[str] | None = None):
     """Adapter for the layered context engine's ``search_fn`` signature.
 
     Pass *errors* to collect outages that would otherwise read as "no results".

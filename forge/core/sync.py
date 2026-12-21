@@ -5,7 +5,6 @@ the vector store (Qdrant) and the knowledge graph stay in lockstep.
 """
 import logging
 import uuid
-from typing import Optional
 
 from forge.core import embeddings, qdrant_client
 from forge.core.utils import now_iso

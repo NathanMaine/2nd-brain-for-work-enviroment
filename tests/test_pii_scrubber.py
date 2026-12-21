@@ -1,6 +1,5 @@
 """Comprehensive tests for forge.ingest.pii_scrubber — 25+ tests."""
 
-import pytest
 
 from forge.ingest.pii_scrubber import scrub_pii, detect_pii, PII_PATTERNS
 

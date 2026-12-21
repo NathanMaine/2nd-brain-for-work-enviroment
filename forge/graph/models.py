@@ -1,7 +1,6 @@
 """Pydantic v2 graph models for the NeuralForge knowledge graph."""
 from datetime import datetime
 from enum import Enum
-from typing import Optional
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -65,7 +64,7 @@ class Node(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid4()), description="Unique node identifier")
     name: str = Field(..., description="Display name of the node")
     node_type: NodeType = Field(..., description="Type classification of the node")
-    description: Optional[str] = Field(None, description="Human-readable description")
+    description: str | None = Field(None, description="Human-readable description")
     metadata: dict = Field(default_factory=dict, description="Arbitrary key-value metadata")
     created_at: str = Field(
         default_factory=lambda: datetime.now().isoformat(),
@@ -89,7 +88,7 @@ class Edge(BaseModel):
         default_factory=lambda: datetime.now().isoformat(),
         description="ISO-format start of validity period",
     )
-    valid_to: Optional[str] = Field(None, description="ISO-format end of validity period (None = still valid)")
+    valid_to: str | None = Field(None, description="ISO-format end of validity period (None = still valid)")
     created_at: str = Field(
         default_factory=lambda: datetime.now().isoformat(),
         description="ISO-format creation timestamp",

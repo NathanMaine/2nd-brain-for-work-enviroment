@@ -8,7 +8,6 @@ Builds a multi-layer context window for the LLM:
 """
 import logging
 import re
-from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -61,9 +60,9 @@ async def get_context(
     query: str,
     max_tokens: int = 4000,
     max_layer: int = 3,
-    expert_filter: Optional[str] = None,
+    expert_filter: str | None = None,
     compress_chunks: bool = False,
-    identity: Optional[str] = None,
+    identity: str | None = None,
     graph_engine=None,
     search_fn=None,
     deep_search_fn=None,
@@ -250,7 +249,7 @@ def _merged_contradictions(query: str, graph_engine) -> list:
 
 
 def _build_graph_context(
-    query: str, graph_engine, expert_filter: Optional[str] = None
+    query: str, graph_engine, expert_filter: str | None = None
 ) -> str:
     """Build graph context text from PageRank and contradictions."""
     parts: list[str] = []
@@ -289,7 +288,7 @@ def _build_graph_context(
 
 
 def _get_expert_rankings(
-    query: str, graph_engine, expert_filter: Optional[str] = None
+    query: str, graph_engine, expert_filter: str | None = None
 ) -> list[str]:
     """Extract expert names from authority rankings."""
     try:

@@ -104,4 +104,4 @@ async def ingest_chunks(
 
 def document_id_for(source: str) -> str:
     """Stable document id derived from its source path/URL."""
-    return hashlib.sha1(f"doc:{source}".encode("utf-8")).hexdigest()[:32]
+    return hashlib.sha1(f"doc:{source}".encode()).hexdigest()[:32]
