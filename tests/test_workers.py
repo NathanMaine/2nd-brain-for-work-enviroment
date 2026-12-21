@@ -1,7 +1,7 @@
 """Comprehensive tests for forge.workers -- 15+ tests.
 
-Tests scheduler lifecycle, discovery worker, and scrape worker.
-All external dependencies (Qdrant, NIM, blog scraper) are mocked.
+Tests scheduler lifecycle, and discovery worker.
+All external dependencies (Qdrant, NIM) are mocked.
 """
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -14,7 +14,6 @@ from forge.workers.scheduler import (
     get_jobs,
 )
 from forge.workers.discovery_worker import run_discovery
-from forge.workers.scrape_worker import run_scrape
 
 
 # ---------------------------------------------------------------------------
@@ -65,7 +64,7 @@ class TestScheduler:
 
         mock_instance.add_job.assert_called()
         mock_instance.start.assert_called_once()
-        # Should have added 2 jobs (discovery + scrape)
+        # Should have added 2 jobs (knowledge sync + discovery)
         assert mock_instance.add_job.call_count == 2
 
     @patch("forge.workers.scheduler.AsyncIOScheduler")
@@ -193,57 +192,6 @@ class TestDiscoveryWorker:
         """Errors during discovery are counted."""
         result = await run_discovery()
         assert result["errors"] == 1
-
-
-# ---------------------------------------------------------------------------
-# Scrape Worker
-# ---------------------------------------------------------------------------
-
-
-class TestScrapeWorker:
-    """Tests for scrape_worker.run_scrape."""
-
-    @pytest.mark.asyncio
-    @patch("forge.workers.scrape_worker.load_sources", return_value=[])
-    async def test_no_sources(self, mock_load):
-        """No sources returns zeros."""
-        result = await run_scrape()
-        assert result["sources_processed"] == 0
-        assert result["total_ingested"] == 0
-
-    @pytest.mark.asyncio
-    @patch("forge.workers.scrape_worker.scrape_blog", new_callable=AsyncMock)
-    @patch("forge.workers.scrape_worker.load_sources")
-    async def test_scrape_one_source(self, mock_load, mock_scrape):
-        """Scrapes a single source successfully."""
-        mock_load.return_value = [
-            {"url": "https://a.com", "name": "Test", "creator": "alice"}
-        ]
-        mock_scrape.return_value = {
-            "source": "Test",
-            "discovered": 10,
-            "extracted": 5,
-            "ingested": 15,
-            "skipped": 5,
-        }
-
-        result = await run_scrape()
-        assert result["sources_processed"] == 1
-        assert result["total_discovered"] == 10
-        assert result["total_ingested"] == 15
-
-    @pytest.mark.asyncio
-    @patch("forge.workers.scrape_worker.scrape_blog", new_callable=AsyncMock, side_effect=Exception("oops"))
-    @patch("forge.workers.scrape_worker.load_sources")
-    async def test_scrape_handles_errors(self, mock_load, mock_scrape):
-        """Errors during scraping are counted."""
-        mock_load.return_value = [
-            {"url": "https://fail.com", "name": "Fail", "creator": "bob"}
-        ]
-
-        result = await run_scrape()
-        assert result["errors"] == 1
-        assert result["sources_processed"] == 0
 
 
 class TestDiscoveryPairSampling:

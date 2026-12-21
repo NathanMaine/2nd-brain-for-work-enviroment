@@ -113,7 +113,7 @@ All published ports bind to `127.0.0.1` only.
 | Graph context for chat answers matched the whole question against node names, so it was almost always empty | matches the question and each of its keywords |
 | Expired relationships still counted in PageRank, communities and rankings | analysis uses active edges only; history remains queryable |
 | MCP endpoint answered notifications with a body and advertised only protocol 2024-11-05 | `202` for notifications, `ping`, version negotiation (2025-06-18, 2025-03-26, 2024-11-05) |
-| Conversations, auto-capture and blog scraping used a different chunk size from uploads | one `CHUNK_SIZE` for every path |
+| Conversations and auto-capture used a different chunk size from uploads | one `CHUNK_SIZE` for every path |
 | Dockerfile ran `uvicorn --workers 4`: four schedulers and four graph engines overwriting the same Parquet files | one worker |
 | Graph bootstrap seeded 20 generic AI/tech concepts ("blockchain", "quantum computing") that distort communities and rankings | opt-in via `BOOTSTRAP_CONCEPTS` |
 | `networkx` (the only graph backend off-GPU) missing from requirements; versions unpinned | added; all pins exact |

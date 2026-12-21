@@ -9,7 +9,6 @@ from forge.core.models import (
     ExpertSummary,
     DashboardState,
     IngestJob,
-    BlogSource,
 )
 
 
@@ -169,62 +168,3 @@ class TestIngestJob:
         data = j.model_dump()
         assert data["job_id"] == "j1"
         assert data["source_url"] == "https://example.com"
-
-
-class TestBlogSource:
-    """Tests for the BlogSource model."""
-
-    def test_minimal_construction(self):
-        b = BlogSource(source_id="b1", name="Tech Blog", url="https://blog.example.com")
-        assert b.source_id == "b1"
-        assert b.name == "Tech Blog"
-        assert b.url == "https://blog.example.com"
-
-    def test_defaults(self):
-        b = BlogSource(source_id="b1", name="Test", url="https://test.com")
-        assert b.feed_url is None
-        assert b.scrape_selector is None
-        assert b.active is True
-        assert b.last_scraped is None
-        assert b.article_count == 0
-        assert b.tags == []
-
-    def test_with_feed_url(self):
-        b = BlogSource(
-            source_id="b1",
-            name="Test",
-            url="https://test.com",
-            feed_url="https://test.com/rss",
-        )
-        assert b.feed_url == "https://test.com/rss"
-
-    def test_inactive_source(self):
-        b = BlogSource(source_id="b1", name="Test", url="https://test.com", active=False)
-        assert b.active is False
-
-    def test_missing_required_fields(self):
-        with pytest.raises(ValidationError):
-            BlogSource(source_id="b1")
-
-    def test_missing_url(self):
-        with pytest.raises(ValidationError):
-            BlogSource(source_id="b1", name="Test")
-
-    def test_serialization(self):
-        b = BlogSource(
-            source_id="b1",
-            name="Test",
-            url="https://test.com",
-            tags=["tech", "ai"],
-            article_count=100,
-        )
-        data = b.model_dump()
-        assert data["article_count"] == 100
-        assert len(data["tags"]) == 2
-
-    def test_json_round_trip(self):
-        b = BlogSource(source_id="b1", name="Test", url="https://test.com")
-        json_str = b.model_dump_json()
-        b2 = BlogSource.model_validate_json(json_str)
-        assert b2.source_id == b.source_id
-        assert b2.url == b.url

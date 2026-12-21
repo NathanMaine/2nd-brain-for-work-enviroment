@@ -1,4 +1,4 @@
-"""Ingest API routes -- document upload, blog scraping, auto-capture."""
+"""Ingest API routes -- document upload, conversations, auto-capture."""
 import logging
 import os
 import tempfile
@@ -9,7 +9,6 @@ from pydantic import BaseModel
 
 import forge.config as config
 from forge.core.utils import readable_text
-from forge.ingest.blog_scraper import add_source, load_sources, scrape_blog
 from forge.ingest.chunker import chunk_text
 from forge.ingest.conversation_miner import mine_conversation
 from forge.ingest.document_loader import decode_text, load_document, LOADERS
@@ -29,21 +28,6 @@ _auto_capture_stats = {
 
 
 # --- Request models ---
-
-class BlogScrapeRequest(BaseModel):
-    url: str
-    name: str
-    creator: str
-    strategy: str = "auto"
-    max_articles: int = 50
-
-
-class AddSourceRequest(BaseModel):
-    url: str
-    name: str
-    creator: str
-    strategy: str = "auto"
-
 
 class AutoCaptureRequest(BaseModel):
     messages: list[dict]
@@ -121,56 +105,6 @@ async def upload_document(
         }
     finally:
         os.unlink(tmp_path)
-
-
-# --- Blog scraping ---
-
-@router.post("/blog")
-async def trigger_blog_scrape(req: BlogScrapeRequest):
-    """Trigger a blog scrape for the given URL."""
-    if not config.SCRAPE_ENABLED:
-        raise HTTPException(
-            status_code=403,
-            detail="Blog scraping is disabled. Set SCRAPE_ENABLED=true to enable it.",
-        )
-    source = {
-        "url": req.url,
-        "name": req.name,
-        "creator": req.creator,
-        "strategy": req.strategy,
-    }
-    result = await scrape_blog(source, max_articles=req.max_articles)
-
-    from forge.api.routes.events import publish_event
-    publish_event("ingest_complete", {
-        "type": "blog",
-        "source": req.name,
-        "discovered": result.get("discovered", 0),
-        "ingested": result.get("ingested", 0),
-    })
-
-    return result
-
-
-# --- Source management ---
-
-@router.get("/sources")
-async def list_sources():
-    """List all configured blog/content sources."""
-    sources = load_sources()
-    return {"sources": sources, "count": len(sources)}
-
-
-@router.post("/sources")
-async def create_source(req: AddSourceRequest):
-    """Add a new blog/content source."""
-    entry = add_source(
-        url=req.url,
-        name=req.name,
-        creator=req.creator,
-        strategy=req.strategy,
-    )
-    return {"source": entry, "message": "Source added successfully"}
 
 
 # --- Conversation upload ---

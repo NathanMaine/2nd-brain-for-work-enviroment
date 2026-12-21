@@ -1,4 +1,4 @@
-"""Tests for forge.api.routes.ingest -- upload, scrape, auto-capture."""
+"""Tests for forge.api.routes.ingest -- upload, auto-capture."""
 import pytest
 from unittest.mock import patch, MagicMock, AsyncMock
 from fastapi.testclient import TestClient
@@ -84,41 +84,6 @@ class TestDocumentUpload:
         assert resp.status_code == 200
         data = resp.json()
         assert "pii_scrubbed" in data
-
-
-class TestBlogScraping:
-    def test_trigger_scrape(self, client, monkeypatch):
-        monkeypatch.setattr("forge.config.SCRAPE_ENABLED", True)
-        with patch("forge.api.routes.ingest.scrape_blog", new_callable=AsyncMock, return_value={
-            "source": "Test Blog", "discovered": 10, "extracted": 5, "ingested": 15, "skipped": 5,
-        }):
-            resp = client.post("/api/ingest/blog", json={
-                "url": "https://example.com/blog",
-                "name": "Test Blog",
-                "creator": "blogger",
-            })
-        assert resp.status_code == 200
-        assert resp.json()["discovered"] == 10
-
-
-class TestSourceManagement:
-    def test_list_sources(self, client):
-        with patch("forge.api.routes.ingest.load_sources", return_value=[]):
-            resp = client.get("/api/ingest/sources")
-        assert resp.status_code == 200
-        assert resp.json()["count"] == 0
-
-    def test_add_source(self, client):
-        with patch("forge.api.routes.ingest.add_source", return_value={
-            "url": "https://example.com", "name": "Example", "creator": "test",
-        }):
-            resp = client.post("/api/ingest/sources", json={
-                "url": "https://example.com",
-                "name": "Example",
-                "creator": "test",
-            })
-        assert resp.status_code == 200
-        assert "source" in resp.json()
 
 
 class TestConversationUpload:

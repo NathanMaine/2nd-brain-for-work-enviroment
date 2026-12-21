@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Removed (blog scraper)
+
+- The blog scraper is gone: `POST /api/ingest/blog`, `GET` and `POST /api/ingest/sources`, the daily 02:00 scrape job, `SCRAPE_ENABLED`, `SCRAPE_REQUEST_DELAY` and `SCRAPE_REQUEST_TIMEOUT`, `forge/ingest/blog_scraper.py`, `forge/workers/scrape_worker.py` and the unused `BlogSource` model. It was off by default and made outbound internet requests; the knowledge folder, notes, uploads and conversation imports cover the ways content gets in. To index an article, save it into the knowledge folder. A start-up warning appears if `SCRAPE_ENABLED` is still set. Documents and articles already indexed are not affected.
+
 ### Changed (conflict check leaves out older versions and archived files)
 
 - The check no longer compares a document with an older version of a file or with anything in an archive folder, and does not check a document that is itself old. An old version disagreeing with the current one is the version history, not a conflict. Existing conflict edges are not changed by the release itself; when such a document is edited later, its old conflicts with an older version or an archived file are retired and not asked about again, as the re-check of old conflicts follows the same rule. Version tags written `v1_4` and differently named copies (for example `_hosted` against `_with_notes`) are not recognised as versions.

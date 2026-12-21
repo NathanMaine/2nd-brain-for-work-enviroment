@@ -1,8 +1,7 @@
 """Background task scheduler using APScheduler.
 
 Runs knowledge-folder sync (every KNOWLEDGE_SYNC_MINUTES), discovery
-(every DISCOVERY_INTERVAL_HOURS) and, only when SCRAPE_ENABLED, blog
-scraping (daily at 2 AM) as background jobs.
+(every DISCOVERY_INTERVAL_HOURS) as background jobs.
 """
 import logging
 
@@ -37,7 +36,6 @@ def start_scheduler() -> AsyncIOScheduler:
     - Knowledge sync: every ``KNOWLEDGE_SYNC_MINUTES`` minutes (first run
       shortly after startup).
     - Discovery worker: every ``DISCOVERY_INTERVAL_HOURS`` hours.
-    - Scrape worker: daily at 2:00 AM, only if ``SCRAPE_ENABLED``.
 
     Returns
     -------
@@ -55,7 +53,6 @@ def start_scheduler() -> AsyncIOScheduler:
 
     from forge.workers.discovery_worker import run_discovery
     from forge.workers.knowledge_worker import run_knowledge_sync
-    from forge.workers.scrape_worker import run_scrape
 
     if config.KNOWLEDGE_SYNC_MINUTES > 0:
         scheduler.add_job(
@@ -79,24 +76,11 @@ def start_scheduler() -> AsyncIOScheduler:
         replace_existing=True,
     )
 
-    # Blog scraping makes outbound requests: opt-in only
-    if config.SCRAPE_ENABLED:
-        scheduler.add_job(
-            run_scrape,
-            "cron",
-            hour=2,
-            minute=0,
-            id="scrape_worker",
-            name="Blog Scraper",
-            replace_existing=True,
-        )
-
     scheduler.start()
     logger.info(
-        "Scheduler started: knowledge sync every %dm, discovery every %dh, scraping %s",
+        "Scheduler started: knowledge sync every %dm, discovery every %dh",
         config.KNOWLEDGE_SYNC_MINUTES,
         DISCOVERY_INTERVAL_HOURS,
-        "daily at 2 AM" if config.SCRAPE_ENABLED else "disabled",
     )
     return scheduler
 

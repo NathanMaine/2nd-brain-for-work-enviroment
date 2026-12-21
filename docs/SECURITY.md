@@ -4,7 +4,7 @@
 
 | Question | Answer |
 | --- | --- |
-| Does any content leave the computer? | **With `AI_BACKEND=remote` (the primary setup): yes.** Document text, questions and retrieved passages are sent to the AI service you configure ([what exactly](#what-is-sent-to-the-ai-service)). With `AI_BACKEND=local` nothing does. Optional blog scraping (`SCRAPE_ENABLED`, off by default) also makes outbound requests. |
+| Does any content leave the computer? | **With `AI_BACKEND=remote` (the primary setup): yes.** Document text, questions and retrieved passages are sent to the AI service you configure ([what exactly](#what-is-sent-to-the-ai-service)). With `AI_BACKEND=local` nothing does. |
 | What stays on the computer? | The vector database, knowledge graph, notes, sync state and audit log ([Data at rest](#data-at-rest)). |
 | Who can reach Work Brain Trust itself? | Only processes on the same computer. Every port binds to `127.0.0.1`. |
 | Can it change my documents? | No. The knowledge folder is mounted read-only. |
@@ -54,7 +54,6 @@ Outbound connections:
 | --- | --- |
 | Installation | Docker Hub (`python:3.12-slim`, `qdrant/qdrant`), PyPI for the tests; with local models also Homebrew and Hugging Face (model files) |
 | Remote mode, during use | The `LLM_URL`, `EMBED_URL` and (if enabled) `RERANK_URL` hosts you configure |
-| `SCRAPE_ENABLED=true` (scheduled or `POST /api/ingest/blog`) | The blog URLs you configure and pages they link to on the same host; private and loopback addresses are refused |
 | Local mode, during use | Nothing: no AI or cloud API is contacted |
 
 ## The API key
@@ -88,8 +87,8 @@ in the audit log (method and path; the message body is not logged).
 
 ## PII redaction
 
-**Off by default.** Documents, notes, uploads, conversation imports, auto-capture, blog
-articles and chat messages are stored and sent to the AI service exactly as written, including
+**Off by default.** Documents, notes, uploads, conversation imports, auto-capture
+and chat messages are stored and sent to the AI service exactly as written, including
 any personal data in them. This suits a deployment on a secure network that needs the real
 content. If your AI service is outside that network, the data leaves it.
 

@@ -15,8 +15,9 @@ Boolean values accept `true/false`, `1/0`, `yes/no`, `on/off` (case-insensitive)
 | `KNOWLEDGE_DIR` | `/data/knowledge` | Mount point inside the container. Set by `docker-compose.yml`; do not change. |
 | `KNOWLEDGE_SYNC_MINUTES` | `15` | Minutes between folder syncs. `0` disables scheduled sync (manual sync still works). |
 | `KNOWLEDGE_MANIFEST` | `data/knowledge_manifest.json` | Sync state file (compose sets `/app/data/knowledge_manifest.json`). |
-| `PII_REDACTION` | `false` | Off: documents, notes, uploads, blog articles and chat are stored and sent to the AI service as written. On: emails, phone numbers, SSNs, card numbers and IP addresses are replaced with `[REDACTED]`. |
+| `PII_REDACTION` | `false` | Off: documents, notes, uploads and chat are stored and sent to the AI service as written. On: emails, phone numbers, SSNs, card numbers and IP addresses are replaced with `[REDACTED]`. |
 | `KNOWLEDGE_SCRUB_PII` | none | Retired and ignored. A warning is logged at start-up if it is still set; use `PII_REDACTION`. |
+| `SCRAPE_ENABLED` | none | Retired and ignored: the blog scraper was removed. A warning is logged at start-up if it is still set. |
 | `CONTRADICTION_CHECK_ON_INGEST` | `true` | Check each new or changed document and note for conflicts with existing knowledge. |
 | `CHAT_PASSAGES` | `12` | How many retrieved passages the chat model is shown. More finds more detail but makes the prompt longer. |
 | `CHAT_MAX_PER_DOCUMENT` | `0` | The most passages from one file in a chat answer's context (0 = no cap; the `.docx` and `.pdf` of a file count as one). It stops one spreadsheet or register filling the prompt. Off by default: on the same set it did not raise how many figures reached the model once 12 or more passages were shown. |
@@ -98,9 +99,6 @@ What changes with `AI_BACKEND=remote` (each can be overridden by its own variabl
 | `DISCOVERY_PAIRS_PER_RUN` | `20` | Entity pairs examined per run (random sample). |
 | `DISCOVERY_CONFIDENCE_FLOOR` | `0.6` | Minimum LLM confidence to record a relationship or contradiction. |
 | `BOOTSTRAP_CONCEPTS` | empty | Comma-separated topic nodes created when the graph is empty. `default` = a generic list of 20 technology topics. |
-| `SCRAPE_ENABLED` | `false` | Allows blog scraping: `POST /api/ingest/blog` and the daily 02:00 scrape of configured sources. Makes outbound internet requests (public addresses only). |
-| `SCRAPE_REQUEST_DELAY` | `1.5` | Seconds between blog requests. |
-| `SCRAPE_REQUEST_TIMEOUT` | `15` | Seconds per blog request. |
 
 ## Local model servers (`scripts/models.sh`, local mode only)
 

@@ -20,7 +20,7 @@ from forge.graph.engine import GraphEngine
 from forge.graph.models import EdgeSource, EdgeType, NodeType
 from forge.graph.store import GraphStore
 from forge.guardrails.rails import GuardrailsEngine
-from forge.ingest import blog_scraper, conversation_miner, document_loader, folder_sync, notes
+from forge.ingest import conversation_miner, document_loader, folder_sync, notes
 from forge.ingest.conversation_miner import normalize_conversation
 from forge.ingest.document_loader import load_document
 from forge.layers.engine import get_context
@@ -92,20 +92,6 @@ def test_uploads_are_indexed_verbatim(target, request_kwargs, client, monkeypatc
     monkeypatch.setattr(target, ingest)
     resp = client.post(**request_kwargs)
     assert resp.status_code == 200, resp.text
-    assert SECRETS in " ".join(ingest.call_args.kwargs["chunks"])
-    assert ingest.call_args.kwargs["title"] == SECRETS
-
-
-@pytest.mark.asyncio
-async def test_blog_articles_are_indexed_verbatim(monkeypatch):
-    ingest = AsyncMock(return_value=1)
-    monkeypatch.setattr(blog_scraper, "ingest_chunks", ingest)
-    monkeypatch.setattr(blog_scraper, "SCRAPE_REQUEST_DELAY", 0)
-    monkeypatch.setattr(blog_scraper, "discover_articles",
-                        lambda *a, **k: ["https://blog.example.com/v"])
-    monkeypatch.setattr(blog_scraper, "extract_article", lambda url: {
-        "url": url, "title": SECRETS, "text": f"Verbatim blog body. {SECRETS}"})
-    await blog_scraper.scrape_blog({"url": "https://blog.example.com", "creator": "c"})
     assert SECRETS in " ".join(ingest.call_args.kwargs["chunks"])
     assert ingest.call_args.kwargs["title"] == SECRETS
 
@@ -218,6 +204,12 @@ def test_retired_setting_is_reported(monkeypatch, caplog):
     monkeypatch.setenv("KNOWLEDGE_SCRUB_PII", "true")
     config.warn_retired_settings()
     assert "PII_REDACTION" in caplog.text
+
+
+def test_removed_scraper_setting_is_reported(monkeypatch, caplog):
+    monkeypatch.setenv("SCRAPE_ENABLED", "true")
+    config.warn_retired_settings()
+    assert "SCRAPE_ENABLED is no longer used" in caplog.text
 
 
 @pytest.mark.asyncio

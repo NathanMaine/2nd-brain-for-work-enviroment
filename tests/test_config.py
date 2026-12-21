@@ -94,10 +94,6 @@ class TestKnowledgeFolderDefaults:
         cfg = _reload_config()
         assert cfg.CONTRADICTION_CHECK_ON_INGEST is True
 
-    def test_scrape_disabled_by_default(self):
-        cfg = _reload_config()
-        assert cfg.SCRAPE_ENABLED is False
-
     def test_api_token_empty_by_default(self):
         cfg = _reload_config()
         assert cfg.FORGE_API_TOKEN == ""
@@ -190,18 +186,6 @@ class TestSearchConstants:
 class TestIngestionAndDiscovery:
     """Tests for ingestion and discovery configuration."""
 
-    def test_scrape_request_delay_default(self):
-        cfg = _reload_config()
-        assert cfg.SCRAPE_REQUEST_DELAY == 1.5
-
-    def test_scrape_request_delay_is_float(self):
-        cfg = _reload_config()
-        assert isinstance(cfg.SCRAPE_REQUEST_DELAY, float)
-
-    def test_scrape_request_timeout_default(self):
-        cfg = _reload_config()
-        assert cfg.SCRAPE_REQUEST_TIMEOUT == 15
-
     def test_discovery_interval_hours_default(self):
         cfg = _reload_config()
         assert cfg.DISCOVERY_INTERVAL_HOURS == 6
@@ -217,10 +201,6 @@ class TestIngestionAndDiscovery:
     def test_discovery_confidence_floor_is_float(self):
         cfg = _reload_config()
         assert isinstance(cfg.DISCOVERY_CONFIDENCE_FLOOR, float)
-
-    def test_scrape_request_delay_env_override(self, monkeypatch):
-        cfg = _reload_config(monkeypatch, {"SCRAPE_REQUEST_DELAY": "3.0"})
-        assert cfg.SCRAPE_REQUEST_DELAY == 3.0
 
     def test_discovery_interval_env_override(self, monkeypatch):
         cfg = _reload_config(monkeypatch, {"DISCOVERY_INTERVAL_HOURS": "12"})

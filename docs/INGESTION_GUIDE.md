@@ -10,11 +10,10 @@ storage in Qdrant, and (for the folder and notes) links in the graph.
 | Document upload | One-off files outside the folder | `POST /api/ingest/documents`; `kb.py upload` | No: re-uploading duplicates |
 | Conversations | Exported chats (Claude, ChatGPT, Slack, JSONL, Markdown) | `POST /api/ingest/conversations` | No |
 | Auto-capture | Messages pushed by a client hook | `POST /api/ingest/auto-capture` | No |
-| Blog scraping | Public blogs (outbound internet requests) | `POST /api/ingest/blog`, or daily at 02:00; both only with `SCRAPE_ENABLED=true` | No |
 
 Content is indexed as written. With `PII_REDACTION=true`, every path redacts personal data
 first ([patterns](SECURITY.md#pii-redaction)). Folder syncs that change
-something, notes, uploads, conversations and blog scrapes publish an `ingest_complete` event
+something, notes, uploads and conversations publish an `ingest_complete` event
 that refreshes the dashboard.
 
 ## Knowledge folder
@@ -75,11 +74,6 @@ State: `data/knowledge_manifest.json`. Last run: `GET /api/ingest/folder/status`
 Every path uses fixed-size character windows: `CHUNK_SIZE=1200`, `CHUNK_OVERLAP=150`.
 Folder files and notes also prefix each chunk with `<title> (<entity>)` so it stands on its
 own in retrieval and in answers.
-
-## Blog sources
-
-`POST /api/ingest/sources` stores sources in `forge/ingest/sources.json` inside the container.
-They are lost when the image is rebuilt (`docker compose up --build`); keep your own list.
 
 ## Notes
 

@@ -53,7 +53,7 @@ files.
 | `forge/api/routes/search.py` | `GET /api/search` |
 | `forge/api/routes/proxy.py` | `/v1/chat/completions`, `/v1/models` (retrieval, rails, provenance) |
 | `forge/api/routes/analysis.py` | compare, judge, contradiction scan, notes, folder sync and status |
-| `forge/api/routes/ingest.py` | uploads, conversations, auto-capture, blog scraping and sources |
+| `forge/api/routes/ingest.py` | uploads, conversations and auto-capture |
 | `forge/api/routes/graph.py` | graph CRUD and algorithms |
 | `forge/api/routes/dashboard.py` | dashboard summary and person pages |
 | `forge/api/routes/events.py` | server-sent events and recent-event buffer |
@@ -71,7 +71,6 @@ files.
 | `forge/ingest/upserter.py` | embed chunks and upsert with `document_id` and payload |
 | `forge/ingest/pii_scrubber.py` | pattern-based PII redaction, off unless `PII_REDACTION=true` |
 | `forge/ingest/conversation_miner.py` | chat export parsing (Claude, ChatGPT, Slack, JSONL, Markdown), entity and chunk classification |
-| `forge/ingest/blog_scraper.py` | blog discovery, extraction and source list |
 | `forge/graph/store.py` | Parquet persistence of nodes and edges |
 | `forge/graph/engine.py` | networkx graph over active edges: traversal, PageRank, Louvain, shortest path, contradictions, authority, temporal queries |
 | `forge/graph/models.py` | node, edge and result types |
@@ -86,10 +85,9 @@ files.
 | `forge/mcp/transport.py` | `POST /mcp` JSON-RPC over Streamable HTTP |
 | `forge/mcp/server.py` | `initialize`, `ping`, `tools/list`, `tools/call`; protocol version negotiation |
 | `forge/mcp/tools.py` | the 23 MCP tools ([MCP_TOOLS.md](MCP_TOOLS.md)) |
-| `forge/workers/scheduler.py` | APScheduler jobs: folder sync, discovery, optional scraping |
+| `forge/workers/scheduler.py` | APScheduler jobs: folder sync and discovery |
 | `forge/workers/knowledge_worker.py` | scheduled folder sync |
 | `forge/workers/discovery_worker.py` | scheduled relationship discovery (random pair sample) |
-| `forge/workers/scrape_worker.py` | scheduled blog scraping |
 
 Retained from upstream but not used by the running service (covered by tests):
 `forge/core/sync.py` (combined vector and graph write helper), `forge/core/models.py`
@@ -117,7 +115,7 @@ flowchart TB
 
 Uploads (`POST /api/ingest/documents`), chat exports and auto-capture follow the same
 extract, split and embed steps, but get no graph link, no contradiction check and no
-update tracking. Blog scraping works the same way when enabled.
+update tracking.
 
 ## How a question is answered
 

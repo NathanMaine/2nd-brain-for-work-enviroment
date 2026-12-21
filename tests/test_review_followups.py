@@ -12,7 +12,7 @@ import pytest
 from forge.core import qdrant_client, retrieval
 from forge.core.utils import readable_text
 from forge.graph import analysis
-from forge.ingest import blog_scraper, conversation_miner
+from forge.ingest import conversation_miner
 from forge.ingest.document_loader import load_document
 
 
@@ -140,26 +140,3 @@ def test_xlsx_without_a_dimension_keeps_columns_under_a_title_row(tmp_path):
     wb.save(path)
     text = load_document(str(path))["text"]
     assert "ship" in text and "Raj" in text and "open" in text
-
-
-@pytest.mark.asyncio
-async def test_partly_stored_article_is_reported_and_retried(monkeypatch):
-    article = {"title": "Post", "text": "word " * 2000}
-    monkeypatch.setattr(blog_scraper, "discover_articles",
-                        lambda *a, **k: ["https://example.com/post"])
-    monkeypatch.setattr(blog_scraper, "extract_article", lambda url: article)
-    monkeypatch.setattr(blog_scraper, "SCRAPE_REQUEST_DELAY", 0)
-    monkeypatch.setattr(blog_scraper, "_seen_hashes", set())
-    ingest = AsyncMock(return_value=1)
-    monkeypatch.setattr(blog_scraper, "ingest_chunks", ingest)
-    source = {"url": "https://example.com", "creator": "alice"}
-
-    first = await blog_scraper.scrape_blog(source)
-    total = len(ingest.call_args.kwargs["chunks"])
-    assert total > 1 and first["missing_chunks"] == total - 1
-
-    ingest.return_value = total
-    second = await blog_scraper.scrape_blog(source)
-    assert second["ingested"] == total and "missing_chunks" not in second
-    third = await blog_scraper.scrape_blog(source)
-    assert third["skipped"] == 1 and third["ingested"] == 0

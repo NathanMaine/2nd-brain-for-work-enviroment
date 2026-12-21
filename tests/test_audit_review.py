@@ -1,7 +1,5 @@
 """Regression tests for defects the independent review found in the audit fixes."""
 import json
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -15,7 +13,7 @@ from forge.graph import analysis
 from forge.graph.engine import GraphEngine
 from forge.graph.models import EdgeSource, NodeType
 from forge.graph.store import GraphStore
-from forge.ingest import blog_scraper, folder_sync, notes
+from forge.ingest import folder_sync, notes
 from forge.ingest.document_loader import load_docx
 from forge.layers.compressor import compress
 from forge.mcp import tools
@@ -208,36 +206,6 @@ def test_dashboard_shows_search_errors():
     body = script[script.index("async function doSearch"):]
     body = body[:body.index("No results found")]
     assert "data.error" in body
-
-
-# ---------------------------------------------------------------------------
-# 5. DNS rebinding: check the address actually connected to
-# ---------------------------------------------------------------------------
-
-def test_scraper_refuses_a_name_that_rebinds_to_loopback(monkeypatch):
-    hits = []
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            hits.append(self.path)
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(b"<html><body><p>internal secret page</p></body></html>")
-
-        def log_message(self, *args):
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    # The first lookup (the guard) sees a public address; the connection does not.
-    monkeypatch.setattr(blog_scraper, "_resolve", lambda host: ["93.184.216.34"])
-    for name in ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
-        monkeypatch.delenv(name, raising=False)
-    try:
-        assert blog_scraper.extract_article(f"http://127.0.0.1:{server.server_port}/x") is None
-    finally:
-        server.shutdown()
-    assert hits == []
 
 
 # ---------------------------------------------------------------------------

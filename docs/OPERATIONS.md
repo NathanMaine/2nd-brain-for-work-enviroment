@@ -69,7 +69,7 @@ Then start the API:
 docker compose start neuralforge
 ```
 
-Notes, uploads, conversation imports, auto-captured text and blog content are not rebuilt
+Notes, uploads, conversation imports, and auto-captured text are not rebuilt
 from the folder. To keep their vectors, snapshot the vector database as well.
 
 ## Maintenance access to Qdrant

@@ -50,17 +50,3 @@ class IngestJob(BaseModel):
     created_at: datetime = Field(default_factory=datetime.now, description="Job creation time")
     completed_at: datetime | None = Field(None, description="Job completion time")
     file_type: str = Field("", description="Type of file being ingested")
-
-
-class BlogSource(BaseModel):
-    """A blog or content source for discovery and ingestion."""
-
-    source_id: str = Field(..., description="Unique source identifier")
-    name: str = Field(..., description="Display name of the source")
-    url: str = Field(..., description="Base URL of the blog/source")
-    feed_url: str | None = Field(None, description="RSS/Atom feed URL if available")
-    scrape_selector: str | None = Field(None, description="CSS selector for content extraction")
-    active: bool = Field(True, description="Whether this source is actively monitored")
-    last_scraped: datetime | None = Field(None, description="Last scrape timestamp")
-    article_count: int = Field(0, description="Number of articles ingested")
-    tags: list[str] = Field(default_factory=list, description="Categorization tags")

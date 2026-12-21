@@ -144,11 +144,9 @@ def warn_retired_settings() -> None:
     if os.environ.get("KNOWLEDGE_SCRUB_PII"):
         logging.getLogger(__name__).warning(
             "KNOWLEDGE_SCRUB_PII is no longer used. Redaction is off unless PII_REDACTION=true.")
-
-# Ingestion (blog scraping makes outbound requests, so it is off by default)
-SCRAPE_ENABLED = _bool("SCRAPE_ENABLED", "false")
-SCRAPE_REQUEST_DELAY = float(os.environ.get("SCRAPE_REQUEST_DELAY", "1.5"))
-SCRAPE_REQUEST_TIMEOUT = int(os.environ.get("SCRAPE_REQUEST_TIMEOUT", "15"))
+    if os.environ.get("SCRAPE_ENABLED"):
+        logging.getLogger(__name__).warning(
+            "SCRAPE_ENABLED is no longer used. The blog scraper was removed.")
 
 # Discovery
 DISCOVERY_INTERVAL_HOURS = int(os.environ.get("DISCOVERY_INTERVAL_HOURS", "6"))

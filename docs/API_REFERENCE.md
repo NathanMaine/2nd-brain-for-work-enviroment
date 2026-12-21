@@ -19,7 +19,7 @@ noted per endpoint.
 | [Service](#service) | `GET /`, `GET /health` |
 | [Search and chat](#search-and-chat) | `GET /api/search`, `POST /v1/chat/completions`, `GET /v1/models` |
 | [Analysis](#analysis) | `POST /api/compare`, `POST /api/judge`, `POST /api/review`, `POST /api/contradictions/scan` |
-| [Ingestion](#ingestion) | `POST /api/ingest/note`, `POST /api/ingest/folder/sync`, `GET /api/ingest/folder/status`, `POST /api/ingest/documents`, `POST /api/ingest/conversations`, `POST /api/ingest/auto-capture`, `GET /api/ingest/auto-capture/status`, `POST /api/ingest/blog`, `GET /api/ingest/sources`, `POST /api/ingest/sources` |
+| [Ingestion](#ingestion) | `POST /api/ingest/note`, `POST /api/ingest/folder/sync`, `GET /api/ingest/folder/status`, `POST /api/ingest/documents`, `POST /api/ingest/conversations`, `POST /api/ingest/auto-capture`, `GET /api/ingest/auto-capture/status` |
 | [Graph](#graph) | `/api/graph/nodes`, `/api/graph/edges`, `traverse`, `contradictions`, `experts-for`, `rankings`, `pagerank`, `communities`, `shortest-path`, `timeline`, `stats` |
 | [Dashboard and events](#dashboard-and-events) | `GET /api/dashboard`, `GET /api/experts`, `GET /api/expert/{slug}`, `GET /api/events`, `GET /api/events/recent` |
 | [MCP](#mcp) | `POST /mcp` |
@@ -359,30 +359,6 @@ Returns `captured`, `chunks`, `ingested`, `pii_scrubbed`.
 
 `enabled`, `messages_captured`, `last_capture`, `started_at` (in-memory; reset on restart).
 
-### `POST /api/ingest/blog`
-
-Scrapes a blog now (outbound internet request). Returns `403` unless `SCRAPE_ENABLED=true`.
-
-Only public `http`/`https` addresses are fetched: URLs, redirects, sitemap and feed entries
-that resolve to loopback, private or link-local addresses are refused, and only articles on
-the source's own host (with or without `www.`) are indexed. A blog on your intranet cannot
-be scraped.
-
-```json
-{"url": "https://example.com/blog", "name": "Example", "creator": "example",
- "strategy": "auto", "max_articles": 50}
-```
-
-Returns `source`, `discovered`, `extracted`, `ingested`, `skipped`, plus `missing_chunks` when
-part of an article could not be stored. The next scrape in the same process fetches that article
-again, which duplicates the passages already stored.
-
-### `GET /api/ingest/sources` and `POST /api/ingest/sources`
-
-List or add blog sources for the daily scrape (runs only with `SCRAPE_ENABLED=true`). POST
-body: `url`, `name`, `creator`, `strategy` (default `auto`). Sources are stored in
-`forge/ingest/sources.json` inside the container and are lost when the image is rebuilt.
-
 ---
 
 ## Graph
@@ -434,7 +410,7 @@ Graph endpoints return `503` if the graph engine is not initialized.
 | `GET /api/dashboard` | `graph` (counts by type, active/expired edges), `knowledge_base` (`total_chunks`, `qdrant_status`), `services` (`guardrails_enabled`, `scheduler_running`, `scheduled_jobs`) |
 | `GET /api/experts` | `{experts: [{id, name, slug, description, chunk_count, edge_count, created_at, metadata}]}` for person (`expert`) nodes |
 | `GET /api/expert/{slug}` | person detail: `connections` (edge, direction, connected node, validity), `rankings`, `chunk_count`; `404` |
-| `GET /api/events` | Server-sent events: `ingest_complete` after document uploads, blog scrapes, conversation uploads, notes and folder syncs that changed something; a heartbeat comment every 15 s |
+| `GET /api/events` | Server-sent events: `ingest_complete` after document uploads, conversation uploads, notes and folder syncs that changed something; a heartbeat comment every 15 s |
 | `GET /api/events/recent?limit=50` | `{events: [{type, data, timestamp}], total_buffered}` (last 1000 kept in memory) |
 
 ---

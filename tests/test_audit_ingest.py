@@ -2,7 +2,7 @@
 import asyncio
 import os
 import time
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,7 +12,7 @@ from forge.core import llm_client
 from forge.graph.engine import GraphEngine
 from forge.graph.models import EdgeSource, EdgeType
 from forge.graph.store import GraphStore
-from forge.ingest import blog_scraper, folder_sync, notes
+from forge.ingest import folder_sync, notes
 from forge.ingest.document_loader import load_docx
 from tests.fakes import FakeQdrant
 
@@ -87,94 +87,6 @@ def _slow(fn, seconds=0.3):
         time.sleep(seconds)
         return fn(*args, **kwargs)
     return wrapper
-
-
-# ---------------------------------------------------------------------------
-# #16 scraper must not reach internal addresses
-# ---------------------------------------------------------------------------
-
-class _Resp:
-    def __init__(self, status=200, text="", headers=None):
-        self.status_code, self.text, self.headers = status, text, headers or {}
-        self.ok = status < 400
-
-
-@pytest.fixture
-def dns(monkeypatch):
-    """Resolve test host names without real DNS; IP literals pass through."""
-    table = {"blog.example.com": ["93.184.216.34"], "intranet.example.com": ["10.0.0.5"]}
-    monkeypatch.setattr(blog_scraper, "_resolve",
-                        lambda host: table.get(host, [host]), raising=False)
-
-
-class TestSSRF:
-    @pytest.mark.parametrize("url", [
-        "http://127.0.0.1:6333/collections",
-        "http://[::1]/admin",
-        "http://[::ffff:127.0.0.1]/admin",
-        "http://169.254.169.254/latest/meta-data/",
-        "http://100.64.0.1/",
-        "http://intranet.example.com/wiki",
-        "file:///etc/passwd",
-    ])
-    def test_internal_or_non_http_url_is_never_requested(self, url, dns, monkeypatch):
-        get = MagicMock(return_value=_Resp(text="<p>secret</p>"))
-        monkeypatch.setattr(blog_scraper.requests.Session, "get", get)
-        assert blog_scraper.extract_article(url) is None
-        get.assert_not_called()
-
-    def test_redirect_to_internal_address_is_not_followed(self, dns, monkeypatch):
-        get = MagicMock(return_value=_Resp(302, headers={"location": "http://127.0.0.1:6333/"}))
-        monkeypatch.setattr(blog_scraper.requests.Session, "get", get)
-        assert blog_scraper.extract_article("https://blog.example.com/post") is None
-        assert get.call_count == 1
-        assert get.call_args.kwargs["allow_redirects"] is False
-
-    def test_redirect_to_public_page_is_followed(self, dns, monkeypatch):
-        get = MagicMock(side_effect=[
-            _Resp(301, headers={"location": "/moved"}),
-            _Resp(text="<html><head><title>T</title></head><body>x</body></html>"),
-        ])
-        monkeypatch.setattr(blog_scraper.requests.Session, "get", get)
-        monkeypatch.setattr("trafilatura.extract", lambda *a, **k: "Article body.")
-        article = blog_scraper.extract_article("https://blog.example.com/post")
-        assert article["text"] == "Article body."
-        assert get.call_args.args[0] == "https://blog.example.com/moved"
-
-    def test_discovered_urls_are_limited_to_the_source_host(self, monkeypatch):
-        monkeypatch.setattr(blog_scraper, "_discover_sitemap", lambda base: [
-            "https://blog.example.com/a",
-            "https://www.blog.example.com/b",
-            "http://127.0.0.1:6333/collections",
-            "https://other.example.net/c",
-        ])
-        urls = blog_scraper.discover_articles("https://blog.example.com", strategy="sitemap")
-        assert urls == ["https://blog.example.com/a", "https://www.blog.example.com/b"]
-
-    def test_manual_scrape_route_honours_scrape_enabled(self, client, monkeypatch):
-        scrape = AsyncMock(return_value={"discovered": 0, "ingested": 0})
-        monkeypatch.setattr("forge.api.routes.ingest.scrape_blog", scrape)
-        monkeypatch.setattr(config, "SCRAPE_ENABLED", False)
-        resp = client.post("/api/ingest/blog", json={
-            "url": "https://blog.example.com", "name": "B", "creator": "c"})
-        assert resp.status_code == 403
-        assert "SCRAPE_ENABLED" in resp.json()["detail"]
-        scrape.assert_not_called()
-
-
-# ---------------------------------------------------------------------------
-# #17 blog scrape must not freeze the server
-# ---------------------------------------------------------------------------
-
-@pytest.mark.asyncio
-async def test_blog_scrape_does_not_block_the_event_loop(monkeypatch):
-    monkeypatch.setattr(blog_scraper, "SCRAPE_REQUEST_DELAY", 0.3)
-    monkeypatch.setattr(blog_scraper, "discover_articles",
-                        _slow(lambda *a, **k: ["https://blog.example.com/1"]))
-    monkeypatch.setattr(blog_scraper, "extract_article", _slow(lambda url: None))
-    stall = await _longest_stall(blog_scraper.scrape_blog(
-        {"url": "https://blog.example.com", "creator": "c"}))
-    assert stall < 0.2
 
 
 # ---------------------------------------------------------------------------
@@ -274,18 +186,6 @@ class TestTitlePII:
         assert PHONE.replace("-", "") not in result["path"].replace("-", "")
         written = open(os.path.join(config.DATA_DIR, result["path"]), encoding="utf-8").read()
         assert PHONE not in written.split("---")[1]
-
-    @pytest.mark.asyncio
-    async def test_blog_title(self, monkeypatch):
-        ingest = AsyncMock(return_value=1)
-        monkeypatch.setattr(blog_scraper, "ingest_chunks", ingest)
-        monkeypatch.setattr(blog_scraper, "SCRAPE_REQUEST_DELAY", 0)
-        monkeypatch.setattr(blog_scraper, "discover_articles",
-                            lambda *a, **k: ["https://blog.example.com/t"])
-        monkeypatch.setattr(blog_scraper, "extract_article", lambda url: {
-            "url": url, "title": f"Mail {EMAIL}", "text": "A body unique to this test."})
-        await blog_scraper.scrape_blog({"url": "https://blog.example.com", "creator": "c"})
-        assert EMAIL not in ingest.call_args.kwargs["title"]
 
     @pytest.mark.parametrize("target,request_kwargs", [
         ("forge.api.routes.ingest.ingest_chunks", {
