@@ -640,3 +640,31 @@ class TestTransportCompliance:
 
     def test_get_not_allowed(self, client):
         assert client.get("/mcp").status_code == 405
+
+
+class TestToolRegistration:
+    def test_every_public_async_function_in_tools_is_a_registered_tool(self):
+        """A tool function that forgot its @tool decorator would silently not exist for clients."""
+        import inspect
+        from forge.mcp import tools
+        public = {name for name, fn in vars(tools).items()
+                  if inspect.iscoroutinefunction(fn) and not name.startswith("_") and fn.__module__ == tools.__name__}
+        assert public == set(tools.TOOL_DISPATCH) == {t["name"] for t in tools.TOOL_DEFINITIONS}
+
+    def test_registering_a_name_twice_is_an_error(self):
+        from forge.mcp import tools
+
+        async def stats():  # same name as an existing tool
+            return "{}"
+
+        with pytest.raises(ValueError, match="registered twice"):
+            tools.tool("duplicate")(stats)
+
+    def test_a_tool_gets_its_schema_from_the_decorator(self):
+        from forge.mcp import tools
+        by_name = {t["name"]: t for t in tools.TOOL_DEFINITIONS}
+        schema = by_name["search_experts"]["inputSchema"]
+        assert schema["required"] == ["query"]
+        assert set(schema["properties"]) == {"query", "limit", "expert"}
+        assert by_name["stats"]["inputSchema"] == {"type": "object", "properties": {}}
+        assert tools._SCHEMAS["search_experts"] is schema

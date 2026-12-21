@@ -1,4 +1,4 @@
-"""MCP tool definitions and dispatch table.
+"""MCP tools: each is declared once, with @tool on its function.
 
 Tools for hybrid search, layered context, graph queries and algorithms,
 compare / judge, claim-level contradiction scans, adding knowledge, and
@@ -7,6 +7,7 @@ knowledge-folder sync.  Each tool is an async function returning JSON text.
 import json
 import logging
 import math
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -23,9 +24,53 @@ def _get_guardrails():
 
 
 # -----------------------------------------------------------------------
+# Tool registry: each tool is declared once, on its function
+# -----------------------------------------------------------------------
+
+TOOL_DEFINITIONS: list[dict[str, Any]] = []   # what tools/list returns, in registration order
+TOOL_DISPATCH: dict[str, Callable[..., Awaitable[str]]] = {}
+_SCHEMAS: dict[str, dict[str, Any]] = {}      # name -> inputSchema, for validate_arguments
+
+
+def tool(description: str, properties: dict[str, Any] | None = None, required: list[str] | None = None):
+    """Register an async function as an MCP tool named after the function.
+
+    *properties* and *required* make up the tool's JSON input schema. This is the only place a
+    tool is declared: the definition clients see, the dispatch table and the argument validation
+    all come from it.
+    """
+    def register(fn):
+        if fn.__name__ in TOOL_DISPATCH:
+            raise ValueError(f"MCP tool {fn.__name__!r} is registered twice")
+        schema: dict[str, Any] = {"type": "object", "properties": properties or {}}
+        if required:
+            schema["required"] = required
+        TOOL_DEFINITIONS.append({"name": fn.__name__, "description": description, "inputSchema": schema})
+        TOOL_DISPATCH[fn.__name__] = fn
+        _SCHEMAS[fn.__name__] = schema
+        return fn
+    return register
+
+
+_NODE_TYPES = [
+    "expert", "concept", "technique", "tool", "dataset", "model", "paper", "institution",
+    "project", "system", "decision", "team", "customer", "product", "document",
+]
+
+
+# -----------------------------------------------------------------------
 # Tool implementations
 # -----------------------------------------------------------------------
 
+@tool(
+    "Hybrid search (vector + keyword + reranker) across the knowledge base",
+    properties={
+                "query": {"type": "string", "description": "Search query"},
+                "limit": {"type": "integer", "description": "Max results", "default": 10},
+                "expert": {"type": "string", "description": "Restrict to one entity"},
+            },
+    required=["query"],
+)
 async def search_experts(query: str, limit: int = 10, expert: str | None = None) -> str:
     """Hybrid search (vector + BM25 + rerank) across the knowledge base."""
     from forge.core import embeddings
@@ -40,6 +85,15 @@ async def search_experts(query: str, limit: int = 10, expert: str | None = None)
     return json.dumps({"results": results, "count": len(results)}, default=str)
 
 
+@tool(
+    "Answer a question in review mode: draft an answer, search from three angles "
+    "(approach, alternatives, risks), compare what each source group says, challenge the "
+    "draft, and return a revised answer with a confidence level and the steps. Slower and "
+    "costlier than search_experts (up to 7 model calls); use it for decisions and "
+    "'what is the best way to' questions.",
+    properties={"question": {"type": "string", "description": "The question to review"}},
+    required=["question"],
+)
 async def review_question(question: str) -> str:
     """Answer a question in review mode (draft, three searches, compare source groups, challenge, revise)."""
     from forge.core import review
@@ -51,6 +105,7 @@ async def review_question(question: str) -> str:
     return json.dumps({**result, "text": review.format_review(result)}, default=str)
 
 
+@tool("List all known experts in the knowledge graph")
 async def list_experts() -> str:
     """List all known experts in the knowledge graph."""
     engine = _get_engine()
@@ -63,6 +118,7 @@ async def list_experts() -> str:
     })
 
 
+@tool("Get graph and knowledge base statistics")
 async def stats() -> str:
     """Get graph and knowledge base statistics."""
     engine = _get_engine()
@@ -72,6 +128,15 @@ async def stats() -> str:
     return json.dumps(graph_stats.model_dump())
 
 
+@tool(
+    "Get layered RAG context for a query",
+    properties={
+                "query": {"type": "string", "description": "Query to get context for"},
+                "max_tokens": {"type": "integer", "default": 4000},
+                "expert": {"type": "string", "description": "Filter by expert name"},
+            },
+    required=["query"],
+)
 async def get_context(
     query: str,
     max_tokens: int = 4000,
@@ -103,6 +168,15 @@ async def get_context(
     return json.dumps(result)
 
 
+@tool(
+    "Add a node to the knowledge graph",
+    properties={
+                "name": {"type": "string"},
+                "node_type": {"type": "string", "enum": _NODE_TYPES},
+                "description": {"type": "string"},
+            },
+    required=["name", "node_type"],
+)
 async def add_node(
     name: str,
     node_type: str,
@@ -122,6 +196,17 @@ async def add_node(
     return json.dumps({"node": node.model_dump()})
 
 
+@tool(
+    "Add an edge between two nodes in the knowledge graph",
+    properties={
+                "source_id": {"type": "string"},
+                "target_id": {"type": "string"},
+                "edge_type": {"type": "string"},
+                "weight": {"type": "number", "default": 1.0, "minimum": 0, "maximum": 1},
+                "confidence": {"type": "number", "default": 1.0, "minimum": 0, "maximum": 1},
+            },
+    required=["source_id", "target_id", "edge_type"],
+)
 async def add_edge(
     source_id: str,
     target_id: str,
@@ -149,6 +234,15 @@ async def add_edge(
     return json.dumps({"edge": edge.model_dump()})
 
 
+@tool(
+    "Update an existing edge's weight or confidence",
+    properties={
+                "edge_id": {"type": "string"},
+                "weight": {"type": "number", "minimum": 0, "maximum": 1},
+                "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+            },
+    required=["edge_id"],
+)
 async def update_edge(
     edge_id: str,
     weight: float | None = None,
@@ -170,6 +264,11 @@ async def update_edge(
     return json.dumps({"edge": edge.model_dump()})
 
 
+@tool(
+    "Mark an edge as expired (soft delete)",
+    properties={"edge_id": {"type": "string"}},
+    required=["edge_id"],
+)
 async def expire_edge(edge_id: str) -> str:
     """Mark an edge as expired (soft delete)."""
     engine = _get_engine()
@@ -183,6 +282,15 @@ async def expire_edge(edge_id: str) -> str:
     return json.dumps({"edge": edge.model_dump()})
 
 
+@tool(
+    "Search nodes in the graph by name",
+    properties={
+                "query": {"type": "string"},
+                "node_type": {"type": "string"},
+                "limit": {"type": "integer", "default": 20},
+            },
+    required=["query"],
+)
 async def query_graph(
     query: str,
     node_type: str | None = None,
@@ -199,6 +307,14 @@ async def query_graph(
     })
 
 
+@tool(
+    "BFS traversal from a node up to N hops",
+    properties={
+                "node_id": {"type": "string"},
+                "depth": {"type": "integer", "default": 2},
+            },
+    required=["node_id"],
+)
 async def traverse_graph(
     node_id: str,
     depth: int = 2,
@@ -211,6 +327,10 @@ async def traverse_graph(
     return json.dumps(result.model_dump())
 
 
+@tool(
+    "Find contradictions in the knowledge graph",
+    properties={"topic": {"type": "string"}},
+)
 async def find_contradictions(topic: str | None = None) -> str:
     """Find contradictions in the knowledge graph."""
     engine = _get_engine()
@@ -223,6 +343,11 @@ async def find_contradictions(topic: str | None = None) -> str:
     })
 
 
+@tool(
+    "Find experts ranked by authority on a topic",
+    properties={"topic": {"type": "string"}},
+    required=["topic"],
+)
 async def find_experts_for(topic: str) -> str:
     """Find experts ranked by authority on a topic."""
     engine = _get_engine()
@@ -235,6 +360,17 @@ async def find_experts_for(topic: str) -> str:
     })
 
 
+@tool(
+    "Get edges that changed since a given date. By default an edge is dated by "
+    "its documents' modified dates (basis=document); basis=recorded dates it "
+    "by when it was created",
+    properties={
+                "since": {"type": "string", "description": "ISO date string"},
+                "topic": {"type": "string"},
+                "basis": {"type": "string", "enum": ["document", "recorded"]},
+            },
+    required=["since"],
+)
 async def graph_timeline(since: str, topic: str | None = None, basis: str = "document") -> str:
     """Get edges that changed since a given date, dated by their documents by default."""
     engine = _get_engine()
@@ -253,6 +389,7 @@ async def graph_timeline(since: str, topic: str | None = None, basis: str = "doc
     })
 
 
+@tool("Compute PageRank scores for all nodes")
 async def pagerank() -> str:
     """Compute PageRank scores."""
     engine = _get_engine()
@@ -270,6 +407,7 @@ async def pagerank() -> str:
     return json.dumps({"pagerank": enriched})
 
 
+@tool("Detect communities using Louvain algorithm")
 async def communities() -> str:
     """Detect communities using Louvain algorithm."""
     engine = _get_engine()
@@ -289,6 +427,14 @@ async def communities() -> str:
     return json.dumps({"communities": groups, "members": members, "num_communities": len(groups)})
 
 
+@tool(
+    "Find shortest path between two nodes",
+    properties={
+                "source_id": {"type": "string"},
+                "target_id": {"type": "string"},
+            },
+    required=["source_id", "target_id"],
+)
 async def shortest_path(source_id: str, target_id: str) -> str:
     """Find shortest path between two nodes."""
     engine = _get_engine()
@@ -298,18 +444,52 @@ async def shortest_path(source_id: str, target_id: str) -> str:
     return json.dumps({"path": path, "length": max(0, len(path) - 1), "found": len(path) > 0})
 
 
+@tool("Get auto-capture system status")
+async def auto_capture_status() -> str:
+    """Get auto-capture system status."""
+    from forge.api.routes.ingest import _auto_capture_stats
+    return json.dumps(_auto_capture_stats)
+
+
+@tool(
+    "Compare what two entities (people, teams, projects...) say about a topic, with cited evidence",
+    properties={
+                "a": {"type": "string"},
+                "b": {"type": "string"},
+                "topic": {"type": "string"},
+                "persist": {"type": "boolean", "default": False, "description": "Store the verdict as a graph edge"},
+            },
+    required=["a", "b", "topic"],
+)
 async def compare_experts(a: str, b: str, topic: str, persist: bool = False) -> str:
     """Compare two entities on a topic with cited evidence from both sides."""
     from forge.graph.analysis import compare_entities
     return json.dumps(await compare_entities(a, b, topic, engine=_get_engine(), persist=persist), default=str)
 
 
+@tool(
+    "Check a statement against the knowledge base: supported, contradicted, or insufficient evidence",
+    properties={
+                "claim": {"type": "string"},
+                "topic": {"type": "string", "description": "Retrieve evidence for this instead of the claim"},
+                "expert": {"type": "string", "description": "Restrict evidence to one entity"},
+            },
+    required=["claim"],
+)
 async def judge_claim(claim: str, topic: str | None = None, expert: str | None = None) -> str:
     """Judge a claim against the knowledge base (supported / contradicted / insufficient)."""
     from forge.graph.analysis import judge_claim as _judge
     return json.dumps(await _judge(claim, topic=topic, expert=expert), default=str)
 
 
+@tool(
+    "Find documents that make incompatible claims about a topic (stores findings in the graph)",
+    properties={
+                "topic": {"type": "string"},
+                "limit": {"type": "integer", "default": 12},
+            },
+    required=["topic"],
+)
 async def scan_contradictions(topic: str, limit: int = 12) -> str:
     """Claim-level contradiction scan across documents on a topic."""
     from forge.graph.analysis import ContradictionCheckIncomplete
@@ -328,6 +508,16 @@ async def scan_contradictions(topic: str, limit: int = 12) -> str:
     return json.dumps({"topic": topic, "conflicts": conflicts, "count": len(conflicts)}, default=str)
 
 
+@tool(
+    "Save a note, update, or decision about a project, person, team, system, customer or product",
+    properties={
+                "text": {"type": "string"},
+                "entity": {"type": "string", "description": "Who or what the note is about"},
+                "entity_type": {"type": "string", "enum": _NODE_TYPES, "default": "concept"},
+                "title": {"type": "string"},
+            },
+    required=["text", "entity"],
+)
 async def add_knowledge(
     text: str,
     entity: str,
@@ -346,6 +536,7 @@ async def add_knowledge(
     return json.dumps(result, default=str)
 
 
+@tool("Re-scan the synced knowledge folder now and ingest new or changed files")
 async def sync_knowledge() -> str:
     """Run an incremental sync of the mounted knowledge folder now."""
     from forge.ingest.folder_sync import sync_folder
@@ -355,271 +546,9 @@ async def sync_knowledge() -> str:
     return json.dumps(await sync_folder(engine), default=str)
 
 
-async def auto_capture_status() -> str:
-    """Get auto-capture system status."""
-    from forge.api.routes.ingest import _auto_capture_stats
-    return json.dumps(_auto_capture_stats)
-
-
-# -----------------------------------------------------------------------
-# Tool definitions (MCP schema)
-# -----------------------------------------------------------------------
-
-_NODE_TYPES = [
-    "expert", "concept", "technique", "tool", "dataset", "model", "paper", "institution",
-    "project", "system", "decision", "team", "customer", "product", "document",
-]
-
-TOOL_DEFINITIONS = [
-    {
-        "name": "search_experts",
-        "description": "Hybrid search (vector + keyword + reranker) across the knowledge base",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "query": {"type": "string", "description": "Search query"},
-                "limit": {"type": "integer", "description": "Max results", "default": 10},
-                "expert": {"type": "string", "description": "Restrict to one entity"},
-            },
-            "required": ["query"],
-        },
-    },
-    {
-        "name": "review_question",
-        "description": ("Answer a question in review mode: draft an answer, search from three angles "
-                        "(approach, alternatives, risks), compare what each source group says, challenge the "
-                        "draft, and return a revised answer with a confidence level and the steps. Slower and "
-                        "costlier than search_experts (up to 7 model calls); use it for decisions and "
-                        "'what is the best way to' questions."),
-        "inputSchema": {
-            "type": "object",
-            "properties": {"question": {"type": "string", "description": "The question to review"}},
-            "required": ["question"],
-        },
-    },
-    {
-        "name": "list_experts",
-        "description": "List all known experts in the knowledge graph",
-        "inputSchema": {"type": "object", "properties": {}},
-    },
-    {
-        "name": "stats",
-        "description": "Get graph and knowledge base statistics",
-        "inputSchema": {"type": "object", "properties": {}},
-    },
-    {
-        "name": "get_context",
-        "description": "Get layered RAG context for a query",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "query": {"type": "string", "description": "Query to get context for"},
-                "max_tokens": {"type": "integer", "default": 4000},
-                "expert": {"type": "string", "description": "Filter by expert name"},
-            },
-            "required": ["query"],
-        },
-    },
-    {
-        "name": "add_node",
-        "description": "Add a node to the knowledge graph",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "name": {"type": "string"},
-                "node_type": {"type": "string", "enum": _NODE_TYPES},
-                "description": {"type": "string"},
-            },
-            "required": ["name", "node_type"],
-        },
-    },
-    {
-        "name": "add_edge",
-        "description": "Add an edge between two nodes in the knowledge graph",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "source_id": {"type": "string"},
-                "target_id": {"type": "string"},
-                "edge_type": {"type": "string"},
-                "weight": {"type": "number", "default": 1.0, "minimum": 0, "maximum": 1},
-                "confidence": {"type": "number", "default": 1.0, "minimum": 0, "maximum": 1},
-            },
-            "required": ["source_id", "target_id", "edge_type"],
-        },
-    },
-    {
-        "name": "update_edge",
-        "description": "Update an existing edge's weight or confidence",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "edge_id": {"type": "string"},
-                "weight": {"type": "number", "minimum": 0, "maximum": 1},
-                "confidence": {"type": "number", "minimum": 0, "maximum": 1},
-            },
-            "required": ["edge_id"],
-        },
-    },
-    {
-        "name": "expire_edge",
-        "description": "Mark an edge as expired (soft delete)",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"edge_id": {"type": "string"}},
-            "required": ["edge_id"],
-        },
-    },
-    {
-        "name": "query_graph",
-        "description": "Search nodes in the graph by name",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "query": {"type": "string"},
-                "node_type": {"type": "string"},
-                "limit": {"type": "integer", "default": 20},
-            },
-            "required": ["query"],
-        },
-    },
-    {
-        "name": "traverse_graph",
-        "description": "BFS traversal from a node up to N hops",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "node_id": {"type": "string"},
-                "depth": {"type": "integer", "default": 2},
-            },
-            "required": ["node_id"],
-        },
-    },
-    {
-        "name": "find_contradictions",
-        "description": "Find contradictions in the knowledge graph",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"topic": {"type": "string"}},
-        },
-    },
-    {
-        "name": "find_experts_for",
-        "description": "Find experts ranked by authority on a topic",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"topic": {"type": "string"}},
-            "required": ["topic"],
-        },
-    },
-    {
-        "name": "graph_timeline",
-        "description": ("Get edges that changed since a given date. By default an edge is dated by "
-                        "its documents' modified dates (basis=document); basis=recorded dates it "
-                        "by when it was created"),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "since": {"type": "string", "description": "ISO date string"},
-                "topic": {"type": "string"},
-                "basis": {"type": "string", "enum": ["document", "recorded"]},
-            },
-            "required": ["since"],
-        },
-    },
-    {
-        "name": "pagerank",
-        "description": "Compute PageRank scores for all nodes",
-        "inputSchema": {"type": "object", "properties": {}},
-    },
-    {
-        "name": "communities",
-        "description": "Detect communities using Louvain algorithm",
-        "inputSchema": {"type": "object", "properties": {}},
-    },
-    {
-        "name": "shortest_path",
-        "description": "Find shortest path between two nodes",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "source_id": {"type": "string"},
-                "target_id": {"type": "string"},
-            },
-            "required": ["source_id", "target_id"],
-        },
-    },
-    {
-        "name": "auto_capture_status",
-        "description": "Get auto-capture system status",
-        "inputSchema": {"type": "object", "properties": {}},
-    },
-    {
-        "name": "compare_experts",
-        "description": "Compare what two entities (people, teams, projects...) say about a topic, with cited evidence",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "a": {"type": "string"},
-                "b": {"type": "string"},
-                "topic": {"type": "string"},
-                "persist": {"type": "boolean", "default": False, "description": "Store the verdict as a graph edge"},
-            },
-            "required": ["a", "b", "topic"],
-        },
-    },
-    {
-        "name": "judge_claim",
-        "description": "Check a statement against the knowledge base: supported, contradicted, or insufficient evidence",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "claim": {"type": "string"},
-                "topic": {"type": "string", "description": "Retrieve evidence for this instead of the claim"},
-                "expert": {"type": "string", "description": "Restrict evidence to one entity"},
-            },
-            "required": ["claim"],
-        },
-    },
-    {
-        "name": "scan_contradictions",
-        "description": "Find documents that make incompatible claims about a topic (stores findings in the graph)",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "topic": {"type": "string"},
-                "limit": {"type": "integer", "default": 12},
-            },
-            "required": ["topic"],
-        },
-    },
-    {
-        "name": "add_knowledge",
-        "description": "Save a note, update, or decision about a project, person, team, system, customer or product",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "text": {"type": "string"},
-                "entity": {"type": "string", "description": "Who or what the note is about"},
-                "entity_type": {"type": "string", "enum": _NODE_TYPES, "default": "concept"},
-                "title": {"type": "string"},
-            },
-            "required": ["text", "entity"],
-        },
-    },
-    {
-        "name": "sync_knowledge",
-        "description": "Re-scan the synced knowledge folder now and ingest new or changed files",
-        "inputSchema": {"type": "object", "properties": {}},
-    },
-]
-
 # -----------------------------------------------------------------------
 # Argument validation
 # -----------------------------------------------------------------------
-
-_SCHEMAS: dict[str, dict[str, Any]] = {t["name"]: t["inputSchema"] for t in TOOL_DEFINITIONS}  # type: ignore[misc]
-
 
 def _coerce(value, spec: dict):
     """Return *value* as the schema type (LLM clients often send numbers as text)."""
@@ -664,34 +593,3 @@ def validate_arguments(tool: str, args) -> dict:
             expected = properties[key].get("type")
             raise ValueError(f"argument '{key}' must be a valid {expected}") from None
     return clean
-
-
-# -----------------------------------------------------------------------
-# Dispatch table
-# -----------------------------------------------------------------------
-
-TOOL_DISPATCH = {
-    "search_experts": search_experts,
-    "review_question": review_question,
-    "list_experts": list_experts,
-    "stats": stats,
-    "get_context": get_context,
-    "add_node": add_node,
-    "add_edge": add_edge,
-    "update_edge": update_edge,
-    "expire_edge": expire_edge,
-    "query_graph": query_graph,
-    "traverse_graph": traverse_graph,
-    "find_contradictions": find_contradictions,
-    "find_experts_for": find_experts_for,
-    "graph_timeline": graph_timeline,
-    "pagerank": pagerank,
-    "communities": communities,
-    "shortest_path": shortest_path,
-    "auto_capture_status": auto_capture_status,
-    "compare_experts": compare_experts,
-    "judge_claim": judge_claim,
-    "scan_contradictions": scan_contradictions,
-    "add_knowledge": add_knowledge,
-    "sync_knowledge": sync_knowledge,
-}
