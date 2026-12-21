@@ -135,6 +135,26 @@ class TestChatCompletions:
         assert {"role": "system", "content": "You are helpful"} in sent
         assert sent[-1] == {"role": "user", "content": "Hello"}
 
+    def test_context_goes_after_the_callers_system_messages(self, client):
+        ctx = LayeredContext(query="x", layer_2="PASSAGE TEXT", total_tokens=10, layers_used=[2])
+        with patch("forge.core.llm_client.chat_completion", new_callable=AsyncMock, return_value=_llm_response()) as mock_llm, \
+             patch("forge.layers.engine.get_context", new_callable=AsyncMock, return_value=ctx), \
+             patch("forge.core.embeddings.get_embedding", new_callable=AsyncMock, return_value=[0.1]*768), \
+             patch("forge.core.qdrant_client.search_vectors", return_value=[]):
+            resp = client.post("/v1/chat/completions", json={
+                "messages": [
+                    {"role": "system", "content": "You are helpful"},
+                    {"role": "system", "content": "Answer briefly"},
+                    {"role": "user", "content": "Hello"},
+                ],
+            })
+        assert resp.status_code == 200
+        sent = mock_llm.call_args.args[0]
+        assert [m["role"] for m in sent] == ["system", "system", "system", "user"]
+        assert sent[0]["content"] == "You are helpful"
+        assert sent[1]["content"] == "Answer briefly"
+        assert "PASSAGE TEXT" in sent[2]["content"]
+
     def test_no_user_message_passthrough(self, client):
         with patch("forge.core.llm_client.chat_completion", new_callable=AsyncMock, return_value=_llm_response()):
             resp = client.post("/v1/chat/completions", json={

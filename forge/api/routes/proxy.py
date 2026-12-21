@@ -63,6 +63,82 @@ async def chat_completions(
     mode (see forge/core/review.py): slower, up to REVIEW_MAX_CALLS model calls, and the
     reply shows its steps below the answer.
     """
+    parsed = await _parse_chat_request(request)
+    if isinstance(parsed, JSONResponse):
+        return parsed
+    messages, stream, max_tokens, temperature = parsed
+
+    bypass = _is_on(x_neuralforge_bypass)
+
+    # --- Audit log ---
+    _log_proxy_request(messages, stream=stream, bypass=bypass)
+
+    if bypass:
+        # Direct passthrough to the LLM
+        return await _passthrough(messages, stream, max_tokens, temperature)
+
+    # --- Auto-RAG pipeline ---
+    # Unchanged unless PII_REDACTION is on; then everything below (retrieval, the
+    # model, the output rails) sees only the redacted copies.
+    outbound = [_without_sources(_redact(m)) for m in messages]
+    user_query = _last_user_text(outbound)
+
+    from forge.api.main import get_guardrails_engine
+    guardrails = get_guardrails_engine()
+
+    if not user_query:
+        # No user text -- just forward
+        return await _passthrough(outbound, stream, max_tokens, temperature)
+
+    # --- Input guardrails ---
+    input_check = {"allowed": True, "reason": None, "scrubbed_query": user_query}
+
+    if guardrails and guardrails.enabled:
+        input_check = await guardrails.check_input(user_query)
+        if not input_check["allowed"]:
+            return _blocked_response(input_check.get("reason", "Input blocked by guardrails"))
+
+    effective_query = input_check["scrubbed_query"]
+
+    if _is_on(x_neuralforge_review):
+        return await _review_response(str(effective_query), guardrails, stream)
+
+    # --- Retrieve context (single hybrid retrieval, reranked) ---
+    from forge.core.retrieval import RetrievalUnavailable
+    try:
+        context_text, experts_referenced, chunks_used = await _retrieve_context(effective_query)
+    except RetrievalUnavailable as exc:
+        # Answering now would be answering without the documents.
+        logger.error("Retrieval unavailable, refusing to answer: %s", exc)
+        return _retrieval_error_response()
+
+    # --- Generate ---
+    augmented_messages = _with_context(outbound, context_text)
+    if stream:
+        return await _stream_response(augmented_messages, max_tokens,
+                                      footer=sources_footer(chunks_used))
+
+    result = await llm_client.chat_completion(
+        augmented_messages, max_tokens=max_tokens, temperature=temperature
+    )
+    if result is None:
+        return _llm_error_response()
+
+    return await _finish_answer(
+        result, effective_query, guardrails, chunks_used, experts_referenced, context_text)
+
+
+# -----------------------------------------------------------------------
+# Helpers
+# -----------------------------------------------------------------------
+
+def _is_on(header: str | None) -> bool:
+    """Whether a flag header such as X-NeuralForge-Bypass is set to a truthy value."""
+    return bool(header) and header.lower() in ("true", "1", "yes")
+
+
+async def _parse_chat_request(request: Request):
+    """The (messages, stream, max_tokens, temperature) of a chat request, or a 400 response."""
     try:
         body = await request.json()
     except ValueError:  # malformed JSON or bytes that are not UTF-8
@@ -77,84 +153,54 @@ async def chat_completions(
     if not _valid_messages(messages):
         return _bad_request("each message must be an object whose content is a string, a list of parts or null")
 
-    stream = body.get("stream", False)
-    max_tokens = body.get("max_tokens", 1000)
-    temperature = body.get("temperature", 0.7)
+    return messages, body.get("stream", False), body.get("max_tokens", 1000), body.get("temperature", 0.7)
 
-    # Check bypass
-    bypass = x_neuralforge_bypass and x_neuralforge_bypass.lower() in ("true", "1", "yes")
 
-    # --- Audit log ---
-    _log_proxy_request(messages, stream=stream, bypass=bypass)
+async def _passthrough(messages: list[dict], stream: bool, max_tokens, temperature):
+    """Send *messages* to the model unchanged: no retrieval, no guardrails."""
+    if stream:
+        return await _stream_response(messages, max_tokens)
+    result = await llm_client.chat_completion(
+        messages, max_tokens=max_tokens, temperature=temperature
+    )
+    if result is None:
+        return _llm_error_response()
+    return JSONResponse(content=result)
 
-    if bypass:
-        # Direct passthrough to the LLM
-        if stream:
-            return await _stream_response(messages, max_tokens)
-        result = await llm_client.chat_completion(
-            messages, max_tokens=max_tokens, temperature=temperature
-        )
-        if result is None:
-            return _llm_error_response()
-        return JSONResponse(content=result)
 
-    # --- Auto-RAG pipeline ---
-    # Extract user query from the last user message
-    # Unchanged unless PII_REDACTION is on; then everything below (retrieval, the
-    # model, the output rails) sees only the redacted copies.
-    outbound = [_without_sources(_redact(m)) for m in messages]
-
-    user_query = ""
-    for msg in reversed(outbound):
+def _last_user_text(messages: list[dict]) -> str:
+    """The text of the most recent user message, or "" when there is none."""
+    for msg in reversed(messages):
         if msg.get("role") == "user":
-            user_query = _text_of(msg.get("content"))
-            break
+            return _text_of(msg.get("content"))
+    return ""
 
-    from forge.api.main import get_guardrails_engine
-    guardrails = get_guardrails_engine()
 
-    if not user_query:
-        # No user text -- just forward
-        if stream:
-            return await _stream_response(outbound, max_tokens)
-        result = await llm_client.chat_completion(
-            outbound, max_tokens=max_tokens, temperature=temperature
-        )
-        if result is None:
-            return _llm_error_response()
-        return JSONResponse(content=result)
+async def _retrieve_context(query: str) -> tuple[str, list, list[dict]]:
+    """Retrieve and assemble the context for *query*.
 
-    # --- Input guardrails ---
-    input_check = {"allowed": True, "reason": None, "scrubbed_query": user_query}
-
-    if guardrails and guardrails.enabled:
-        input_check = await guardrails.check_input(user_query)
-        if not input_check["allowed"]:
-            return _blocked_response(input_check.get("reason", "Input blocked by guardrails"))
-
-    effective_query = input_check["scrubbed_query"]
-
-    if x_neuralforge_review and x_neuralforge_review.lower() in ("true", "1", "yes"):
-        return await _review_response(str(effective_query), guardrails, stream)
-
-    # --- Retrieve context (single hybrid retrieval, reranked) ---
-    context_text = ""
-    experts_referenced = []
-    chunks_used: list[dict] = []
+    Returns ``(context_text, experts_referenced, chunks_used)``. Raises
+    :class:`RetrievalUnavailable` when search could not run at all. Any other failure is logged and
+    leaves the model with no documents, so there is nothing to cite.
+    """
     from forge.core.retrieval import RetrievalUnavailable, hybrid_search, newest_first
+
+    context_text = ""
+    experts_referenced: list = []
+    chunks_used: list[dict] = []
     try:
         from forge.api.main import get_graph_engine
         from forge.layers.engine import chunks_in_context, get_context
 
         engine = get_graph_engine()
         chunks_used = newest_first(await hybrid_search(
-            effective_query, limit=config.CHAT_PASSAGES, per_document=config.CHAT_MAX_PER_DOCUMENT, strict=True))
+            query, limit=config.CHAT_PASSAGES, per_document=config.CHAT_MAX_PER_DOCUMENT, strict=True))
 
         async def _search_fn(q, limit=10, expert=None):
             return chunks_used[:limit]
 
         ctx = await get_context(
-            query=effective_query,
+            query=query,
             # about 350 tokens a passage plus the identity and graph layers; never less than the old 4000
             max_tokens=max(4000, 800 + 400 * config.CHAT_PASSAGES),
             passages=config.CHAT_PASSAGES,
@@ -167,42 +213,31 @@ async def chat_completions(
         experts_referenced = ctx.experts_referenced
         # Only passages that reached the model count as sources (the budget cuts the rest).
         chunks_used = chunks_in_context(chunks_used, context_text)
-    except RetrievalUnavailable as exc:
-        # Answering now would be answering without the documents.
-        logger.error("Retrieval unavailable, refusing to answer: %s", exc)
-        return _retrieval_error_response()
+    except RetrievalUnavailable:
+        raise
     except Exception:
         logger.warning("Context retrieval failed (non-fatal)", exc_info=True)
         chunks_used = []  # the model gets no documents, so there is nothing to cite
+    return context_text, experts_referenced, chunks_used
 
-    # --- Inject context into messages ---
-    augmented_messages = list(outbound)
+
+def _with_context(messages: list[dict], context_text: str) -> list[dict]:
+    """*messages* with the context inserted as a system message after any leading system messages."""
+    augmented = list(messages)
     if context_text:
-        # Insert context as a system message before the user messages
-        context_msg = {
-            "role": "system",
-            "content": context_text,
-        }
-        # Insert after existing system messages
         insert_idx = 0
-        for i, msg in enumerate(augmented_messages):
+        for i, msg in enumerate(augmented):
             if msg.get("role") == "system":
                 insert_idx = i + 1
             else:
                 break
-        augmented_messages.insert(insert_idx, context_msg)
+        augmented.insert(insert_idx, {"role": "system", "content": context_text})
+    return augmented
 
-    # --- Generate ---
-    if stream:
-        return await _stream_response(augmented_messages, max_tokens,
-                                      footer=sources_footer(chunks_used))
 
-    result = await llm_client.chat_completion(
-        augmented_messages, max_tokens=max_tokens, temperature=temperature
-    )
-    if result is None:
-        return _llm_error_response()
-
+async def _finish_answer(result: dict, query: str, guardrails, chunks_used: list[dict],
+                         experts_referenced: list, context_text: str):
+    """Apply the output rails and the sources list to a model *result*, and add the provenance."""
     # --- Output guardrails ---
     response_text = ""
     try:
@@ -218,7 +253,7 @@ async def chat_completions(
 
     if guardrails and guardrails.enabled and response_text:
         output_check = await guardrails.check_output(
-            effective_query, response_text, context={"chunks": chunks_used}
+            query, response_text, context={"chunks": chunks_used}
         )
         if not output_check["allowed"]:
             return _blocked_response("Output blocked by guardrails")
@@ -250,10 +285,6 @@ async def chat_completions(
 
     return JSONResponse(content=result)
 
-
-# -----------------------------------------------------------------------
-# Helpers
-# -----------------------------------------------------------------------
 
 async def _stream_response(messages: list[dict], max_tokens: int, footer: str = ""):
     """Stream SSE chunks from the LLM.
