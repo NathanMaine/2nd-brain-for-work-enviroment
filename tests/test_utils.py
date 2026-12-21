@@ -60,9 +60,9 @@ class TestContentHash:
     def test_returns_string(self):
         assert isinstance(content_hash("test"), str)
 
-    def test_returns_32_char_hex(self):
+    def test_returns_64_char_hex(self):
         result = content_hash("test")
-        assert len(result) == 32
+        assert len(result) == 64
         assert all(c in "0123456789abcdef" for c in result)
 
     def test_deterministic(self):
@@ -73,11 +73,11 @@ class TestContentHash:
 
     def test_empty_string(self):
         result = content_hash("")
-        assert len(result) == 32
+        assert len(result) == 64
 
-    def test_known_md5(self):
-        # MD5 of "test" is well-known
-        assert content_hash("test") == "098f6bcd4621d373cade4e832627b4f6"
+    def test_known_sha256(self):
+        # SHA-256 of "test" is well-known
+        assert content_hash("test") == "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
 
 
 class TestNowIso:

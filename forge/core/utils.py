@@ -37,8 +37,8 @@ def slugify(text: str) -> str:
 
 
 def content_hash(text: str) -> str:
-    """Return the MD5 hex digest of the given text."""
-    return hashlib.md5(text.encode("utf-8")).hexdigest()
+    """Return the SHA-256 hex digest of the given text."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def now_iso() -> str:

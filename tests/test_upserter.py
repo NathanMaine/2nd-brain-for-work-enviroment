@@ -6,7 +6,13 @@ import pytest
 from unittest.mock import AsyncMock, patch
 
 from forge.ingest import upserter
-from forge.ingest.upserter import ingest_chunks
+from forge.ingest.upserter import document_id_for, ingest_chunks
+
+
+def test_document_ids_never_change():
+    """Ids are stored in Qdrant and the manifest; a different value orphans a file's old chunks."""
+    assert document_id_for("knowledge:a_big.txt") == "ce2b00fcf971324ddeec27671c4ac912"
+    assert document_id_for("note:x.md") == "451996ae6df9f3f2b6a902e8841fe970"
 
 
 class TestIngestChunks:

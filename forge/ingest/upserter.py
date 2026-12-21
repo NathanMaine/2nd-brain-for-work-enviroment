@@ -103,5 +103,10 @@ async def ingest_chunks(
 
 
 def document_id_for(source: str) -> str:
-    """Stable document id derived from its source path/URL."""
-    return hashlib.sha1(f"doc:{source}".encode()).hexdigest()[:32]
+    """Stable document id derived from its source path/URL.
+
+    Not a security use: it only names a document. The ids are stored in Qdrant and in the sync
+    manifest, so the algorithm must not change; a different one would give every existing note and
+    file a new id and leave its old chunks behind (tests pin the exact values).
+    """
+    return hashlib.sha1(f"doc:{source}".encode(), usedforsecurity=False).hexdigest()[:32]
