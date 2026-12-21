@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # requirements.txt is pinned to what the test suite was run against (Python 3.12)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt ruff==0.17.6
+
+      - name: Lint
+        run: ruff check .
+
+      # The tests mock every model server and Qdrant, so no services are needed.
+      - name: Test
+        run: python -m pytest -q
