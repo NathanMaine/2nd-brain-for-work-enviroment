@@ -1,12 +1,10 @@
-"""GPU-accelerated graph engine for the NeuralForge knowledge graph.
-
-Uses cuGraph when available (GPU), falls back to networkx for CPU-only
-environments and testing.
-"""
+"""Graph engine for the knowledge graph, built on networkx."""
 import logging
 import time
 from collections import Counter, deque
 from datetime import datetime, UTC
+
+import networkx as nx
 
 from forge.graph.models import (
     Contradiction,
@@ -21,16 +19,6 @@ from forge.graph.models import (
 from forge.graph.store import GraphStore
 
 logger = logging.getLogger(__name__)
-
-try:
-    import cudf
-    import cugraph
-
-    HAS_CUGRAPH = True
-except ImportError:
-    import networkx as nx
-
-    HAS_CUGRAPH = False
 
 def _parse_when(text) -> datetime | None:
     """An ISO date or date-time as an aware datetime (a plain one counts as UTC), else None."""
@@ -81,10 +69,7 @@ class GraphEngine:
 
     def load(self) -> None:
         """Build (or rebuild) the in-memory graph from the store DataFrames."""
-        if HAS_CUGRAPH:
-            self._load_cugraph()
-        else:
-            self._load_networkx()
+        self._load_networkx()
         self._last_reload = time.time()
         self._pending_nodes.clear()
         self._pending_edges.clear()
@@ -113,21 +98,6 @@ class GraphEngine:
             )
         self._graph = g
 
-    def _load_cugraph(self) -> None:  # pragma: no cover
-        """Build a cuGraph graph from the store."""
-        if self.store.edges_df.empty:
-            self._graph = None
-            return
-        edf = cudf.DataFrame(
-            {
-                "src": self.store.edges_df["source_id"],
-                "dst": self.store.edges_df["target_id"],
-            }
-        )
-        g = cugraph.Graph(directed=True)
-        g.from_cudf_edgelist(edf, source="src", destination="dst")
-        self._graph = g
-
     def _maybe_reload(self) -> None:
         """Reload from store if the reload interval has elapsed."""
         if time.time() - self._last_reload >= self._reload_interval:
@@ -145,8 +115,8 @@ class GraphEngine:
         """Add a node via the store and mark graph as needing reload."""
         node = self.store.add_node(**kwargs)
         self._pending_nodes.append({"id": node.id})
-        # If we have a networkx graph, update it incrementally
-        if self._graph is not None and not HAS_CUGRAPH:
+        # If the graph is loaded, update it incrementally
+        if self._graph is not None:
             self._graph.add_node(
                 node.id, name=node.name, node_type=node.node_type.value
             )
@@ -156,8 +126,8 @@ class GraphEngine:
         """Add an edge via the store and mark graph as needing reload."""
         edge = self.store.add_edge(**kwargs)
         self._pending_edges.append({"id": edge.id})
-        # Incremental update for networkx
-        if self._graph is not None and not HAS_CUGRAPH:
+        # Incremental update of the loaded graph
+        if self._graph is not None:
             self._graph.add_edge(
                 edge.source_id,
                 edge.target_id,
@@ -240,12 +210,8 @@ class GraphEngine:
             Mapping of node ID to PageRank score.
         """
         self._maybe_reload()
-        if self._graph is None or (not HAS_CUGRAPH and self._graph.number_of_nodes() == 0):
+        if self._graph is None or self._graph.number_of_nodes() == 0:
             return {}
-
-        if HAS_CUGRAPH:  # pragma: no cover
-            result = cugraph.pagerank(self._graph)
-            return dict(zip(result["vertex"].to_pandas(), result["pagerank"].to_pandas()))
 
         return nx.pagerank(self._graph, personalization=personalization)
 
@@ -258,10 +224,6 @@ class GraphEngine:
         self._maybe_reload()
         if self._graph is None:
             return {}
-
-        if HAS_CUGRAPH:  # pragma: no cover
-            parts, _ = cugraph.louvain(self._graph)
-            return dict(zip(parts["vertex"].to_pandas(), parts["partition"].to_pandas()))
 
         # networkx louvain works on undirected graphs
         undirected = self._graph.to_undirected()
@@ -284,13 +246,6 @@ class GraphEngine:
         self._maybe_reload()
         if self._graph is None:
             return []
-
-        if HAS_CUGRAPH:  # pragma: no cover
-            try:
-                result = cugraph.shortest_path(self._graph, source_id)
-                return [source_id, target_id]  # simplified
-            except Exception:
-                return []
 
         try:
             return list(nx.shortest_path(self._graph, source_id, target_id))
@@ -544,10 +499,7 @@ class GraphEngine:
             The engine instance (for chaining).
         """
         if self.store.edges_df.empty:
-            if not HAS_CUGRAPH:
-                self._graph = nx.DiGraph()
-            else:  # pragma: no cover
-                self._graph = None
+            self._graph = nx.DiGraph()
             return self
 
         mask = self.store.edges_df["valid_from"] <= date
@@ -556,32 +508,20 @@ class GraphEngine:
             | (self.store.edges_df["valid_to"] >= date)
         )
 
-        if HAS_CUGRAPH:  # pragma: no cover
-            filtered = self.store.edges_df[mask]
-            if filtered.empty:
-                self._graph = None
-            else:
-                edf = cudf.DataFrame(
-                    {"src": filtered["source_id"], "dst": filtered["target_id"]}
-                )
-                g = cugraph.Graph(directed=True)
-                g.from_cudf_edgelist(edf, source="src", destination="dst")
-                self._graph = g
-        else:
-            g = nx.DiGraph()
-            for _, row in self.store.nodes_df.iterrows():
-                g.add_node(row["id"], name=row["name"], node_type=row["node_type"])
-            for _, row in self.store.edges_df[mask].iterrows():
-                g.add_edge(
-                    row["source_id"],
-                    row["target_id"],
-                    edge_id=row["id"],
-                    edge_type=row["edge_type"],
-                    weight=float(row.get("weight", 1.0)),
-                    valid_from=row.get("valid_from"),
-                    valid_to=row.get("valid_to"),
-                )
-            self._graph = g
+        g = nx.DiGraph()
+        for _, row in self.store.nodes_df.iterrows():
+            g.add_node(row["id"], name=row["name"], node_type=row["node_type"])
+        for _, row in self.store.edges_df[mask].iterrows():
+            g.add_edge(
+                row["source_id"],
+                row["target_id"],
+                edge_id=row["id"],
+                edge_type=row["edge_type"],
+                weight=float(row.get("weight", 1.0)),
+                valid_from=row.get("valid_from"),
+                valid_to=row.get("valid_to"),
+            )
+        self._graph = g
 
         return self
 
@@ -745,7 +685,4 @@ class GraphEngine:
         from forge.graph.store import _NODE_COLUMNS, _EDGE_COLUMNS
         self.store.nodes_df = pd.DataFrame(columns=_NODE_COLUMNS)
         self.store.edges_df = pd.DataFrame(columns=_EDGE_COLUMNS)
-        if not HAS_CUGRAPH:
-            self._graph = nx.DiGraph()
-        else:  # pragma: no cover
-            self._graph = None
+        self._graph = nx.DiGraph()

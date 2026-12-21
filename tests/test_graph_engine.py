@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from forge.graph.engine import GraphEngine, HAS_CUGRAPH
+from forge.graph.engine import GraphEngine
 from forge.graph.models import (
     Contradiction,
     Edge,
@@ -80,10 +80,6 @@ class TestEngineInit:
 
     def test_load_creates_graph(self, engine):
         assert engine._graph is not None
-
-    def test_uses_networkx_fallback(self):
-        # We're running on macOS without cuGraph
-        assert not HAS_CUGRAPH
 
     def test_pending_lists_empty_after_load(self, engine):
         assert engine._pending_nodes == []
