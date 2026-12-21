@@ -447,8 +447,8 @@ async def shortest_path(source_id: str, target_id: str) -> str:
 @tool("Get auto-capture system status")
 async def auto_capture_status() -> str:
     """Get auto-capture system status."""
-    from forge.api.routes.ingest import _auto_capture_stats
-    return json.dumps(_auto_capture_stats)
+    from forge.api.routes.ingest import get_auto_capture_stats
+    return json.dumps(get_auto_capture_stats())
 
 
 @tool(

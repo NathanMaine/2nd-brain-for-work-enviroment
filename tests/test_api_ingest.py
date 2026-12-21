@@ -159,6 +159,22 @@ class TestAutoCapture:
         data = resp.json()
         assert data["captured"] == 2
 
+    def test_status_counts_what_was_captured_and_is_a_copy(self, client):
+        from forge.api.routes.ingest import get_auto_capture_stats
+        before = client.get("/api/ingest/auto-capture/status").json()["messages_captured"]
+        with patch("forge.api.routes.ingest.ingest_chunks", new_callable=AsyncMock, return_value=1):
+            client.post("/api/ingest/auto-capture", json={
+                "messages": [{"role": "user", "content": "A decision worth remembering. " * 10}],
+                "creator": "auto",
+            })
+        status = client.get("/api/ingest/auto-capture/status").json()
+        assert status["messages_captured"] == before + 1
+        assert status["enabled"] is True and status["last_capture"]
+        # the accessor hands out a copy, so a caller cannot change the real counters
+        stats = get_auto_capture_stats()
+        stats["messages_captured"] = -1
+        assert get_auto_capture_stats()["messages_captured"] == before + 1
+
     def test_auto_capture_empty(self, client):
         resp = client.post("/api/ingest/auto-capture", json={
             "messages": [],

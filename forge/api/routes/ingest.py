@@ -19,8 +19,7 @@ from forge.ingest.upserter import ingest_chunks
 router = APIRouter(prefix="/api/ingest", tags=["ingest"])
 logger = logging.getLogger(__name__)
 
-# Auto-capture state
-_auto_capture_enabled = False
+# Auto-capture state (one per process; read through get_auto_capture_stats)
 _auto_capture_stats = {
     "enabled": False,
     "messages_captured": 0,
@@ -232,8 +231,6 @@ async def auto_capture(req: AutoCaptureRequest):
 
     Accepts a list of messages and ingests them into the knowledge base.
     """
-    global _auto_capture_enabled, _auto_capture_stats
-
     if not req.messages:
         return {"captured": 0, "message": "No messages to capture"}
 
@@ -276,7 +273,12 @@ async def auto_capture(req: AutoCaptureRequest):
     }
 
 
+def get_auto_capture_stats() -> dict:
+    """What auto-capture has done in this process: enabled, messages captured, first and last capture."""
+    return dict(_auto_capture_stats)
+
+
 @router.get("/auto-capture/status")
 async def auto_capture_status():
     """Get the current status of the auto-capture system."""
-    return _auto_capture_stats
+    return get_auto_capture_stats()
