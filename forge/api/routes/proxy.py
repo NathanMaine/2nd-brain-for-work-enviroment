@@ -141,7 +141,7 @@ async def _parse_chat_request(request: Request):
     """The (messages, stream, max_tokens, temperature) of a chat request, or a 400 response."""
     try:
         body = await request.json()
-    except ValueError:  # malformed JSON or bytes that are not UTF-8
+    except (ValueError, RecursionError):  # malformed JSON, bytes that are not UTF-8, or nesting past the recursion limit
         return JSONResponse(
             status_code=400,
             content={"error": {"message": "Invalid JSON body", "type": "invalid_request_error"}},
@@ -194,7 +194,8 @@ async def _retrieve_context(query: str) -> tuple[str, list, list[dict]]:
 
         engine = get_graph_engine()
         chunks_used = newest_first(await hybrid_search(
-            query, limit=config.CHAT_PASSAGES, per_document=config.CHAT_MAX_PER_DOCUMENT, strict=True))
+            query, limit=config.CHAT_PASSAGES, per_document=config.CHAT_MAX_PER_DOCUMENT, strict=True,
+            interactive=True))
 
         async def _search_fn(q, limit=10, expert=None):
             return chunks_used[:limit]

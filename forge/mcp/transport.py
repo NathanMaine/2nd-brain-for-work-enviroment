@@ -30,7 +30,7 @@ async def mcp_endpoint(request: Request):
     """
     try:
         body = await request.json()
-    except ValueError:  # malformed JSON or bytes that are not UTF-8
+    except (ValueError, RecursionError):  # malformed JSON, bytes that are not UTF-8, or nesting past the recursion limit
         return JSONResponse(
             content=_error_response(None, PARSE_ERROR, "Invalid JSON"),
             status_code=200,  # JSON-RPC always returns 200

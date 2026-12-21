@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added (judge reranker: the chat model picks the passages that answer the question)
+
+- New `RERANK_BACKEND=judge` (default `cross-encoder`, so nothing changes unless you set it). Search and chat then take a larger candidate pool (`JUDGE_CANDIDATES`, 100 instead of 30), drop old versions, and ask your chat model to rate the first `JUDGE_MAX_PASSAGES` (30) current passages 0 to 9 for how well each answers the question. The model sometimes writes "Score: 7" rather than "7", so the score is read at the first of the first 5 generated tokens that holds a digit; a reply with no digit there counts as unusable. Passages are ordered by the whole-number score and the existing keyword-blend order breaks ties, because the model rates how well a passage answers, not how authoritative its document is. Old versions are never rated and always come last. It needs no rerank server.
+- Failure is safe: a timeout, an HTTP 429 or 5xx (3 tries), a reply that is not a score, or the `JUDGE_DEADLINE` (25 s) makes that search keep the keyword-blend order, with no partial scores. Three searches in a row that hit the deadline or could not reach the server pause the judge for 60 s. A reply the model gives that is not a score does not pause it for other searches. Scores are kept in memory only, never on disk. The conflict check, review and discovery do not use the judge.
+- Cost: a search takes longer the first time (repeats are served from memory), because each of up to 30 passages is one short model call, sharing the chat server with answers being written.
+
 ### Changed (code quality pass)
 
 - Lint and CI: `ruff check .` (rules in `pyproject.toml`) and the full test suite run on every push to `main` and on pull requests (`.github/workflows/ci.yml`).

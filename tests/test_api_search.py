@@ -50,6 +50,33 @@ def _mock_context():
     )
 
 
+
+def _judge_spies():
+    """Spies for a judge-backend search: the vector search records its limit, the judge scorer is awaited."""
+    seen = {"limits": []}
+    hit = {"id": "a", "score": 0.9, "text": "a passage", "source": "a.md", "expert": "x", "title": "a"}
+
+    def search(vector, limit, expert=None):
+        seen["limits"].append(limit)
+        return [dict(hit)]
+    return seen, search, AsyncMock(return_value=None)
+
+class TestSearchUsesTheJudge:
+    def test_a_search_asks_for_the_big_pool_and_the_judge(self, client, monkeypatch):
+        import forge.config as config
+        monkeypatch.setattr(config, "RERANK_BACKEND", "judge")
+        seen, search, scorer = _judge_spies()
+        with patch("forge.layers.engine.get_context", new_callable=AsyncMock, return_value=_mock_context()), \
+             patch("forge.core.embeddings.get_embedding", new_callable=AsyncMock, return_value=[0.1]*768), \
+             patch("forge.core.qdrant_client.search_vectors", side_effect=search), \
+             patch("forge.core.reranker.judge_scores", scorer):
+            resp = client.get("/api/search?q=price")
+        assert resp.status_code == 200
+        assert seen["limits"] == [config.JUDGE_CANDIDATES]
+        scorer.assert_awaited_once()
+        assert resp.json()["results"][0]["source"] == "a.md"  # judge failed (None): fused order kept
+
+
 class TestSearchEndpoint:
     def test_search_requires_query(self, client):
         resp = client.get("/api/search")

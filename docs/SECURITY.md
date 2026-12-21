@@ -20,7 +20,7 @@ in `.env`.
 | When | What is sent | Endpoint |
 | --- | --- | --- |
 | A document is indexed or changes (folder sync, upload, note, conversation import, auto-capture) | The text of each passage, as written (redacted only with `PII_REDACTION=true`) | `EMBED_URL` embeddings |
-| You search (dashboard, `kb.py search`, MCP search tools, chat retrieval) | Your query text as typed | `EMBED_URL` embeddings; and `RERANK_URL` rerank, with the candidate passages, when reranking is on |
+| You search (dashboard, `kb.py search`, MCP search tools, chat retrieval) | Your query text as typed | `EMBED_URL` embeddings; and `RERANK_URL` rerank, with the candidate passages, when reranking is on. With `RERANK_BACKEND=judge` the query and up to `JUDGE_MAX_PASSAGES` candidate passages go to `LLM_URL` chat instead (one request each; scores are kept in memory only) |
 | You ask a question (`/v1/chat/completions`) | Every message in the request and the retrieved passages | `LLM_URL` chat |
 | You run compare, judge or a contradiction scan | The topic or claim as typed plus retrieved passages | `LLM_URL` chat |
 | A document is added or changes (`CONTRADICTION_CHECK_ON_INGEST=true`) | Passages from the new text and the nearest passages of other documents | `LLM_URL` chat |

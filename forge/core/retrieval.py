@@ -9,6 +9,7 @@ import os
 import re
 from datetime import datetime, UTC
 
+import forge.config as config
 from forge.config import (
     BM25_MAX_KEYWORDS,
     BM25_MIN_KEYWORD_LEN,
@@ -116,8 +117,12 @@ async def hybrid_search(
     vector: list[float] | None = None,
     strict: bool = False,
     per_document: int = 0,
+    interactive: bool = False,
 ) -> list[dict]:
     """Return the top *limit* chunks for *query*; with *per_document*, at most that many from one file.
+
+    *interactive* marks a person waiting for the answer (search, chat). With ``RERANK_BACKEND=judge`` only
+    those searches use the larger candidate pool and the judge; background checks keep the plain path.
 
     Pipeline: query embedding (or a provided *vector*) -> Qdrant top
     ``limit * SEARCH_CANDIDATE_MULTIPLIER`` -> BM25 fusion -> Qwen3
@@ -134,7 +139,9 @@ async def hybrid_search(
             raise RetrievalUnavailable("embedding server unavailable")
         return []
 
-    n_candidates = candidates or max(limit * SEARCH_CANDIDATE_MULTIPLIER, 20)
+    judged = interactive and use_rerank and config.RERANK_BACKEND == "judge"
+    n_candidates = candidates or (config.JUDGE_CANDIDATES if judged
+                                  else max(limit * SEARCH_CANDIDATE_MULTIPLIER, 20))
     try:
         results = qdrant_client.search_vectors(vector, limit=n_candidates, expert=expert)
     except qdrant_client.VectorStoreUnavailable as exc:
@@ -151,10 +158,25 @@ async def hybrid_search(
     # Keep every candidate when superseded ones were kept as fill, so a rerank
     # cannot push a current document out in favour of an old one.
     keep = len(results) if any(_is_stale(r) for r in results) else limit
-    if use_rerank:
+    if judged:
+        # with a per-file cap the cap needs the whole judged list to pick from, not just the first *limit*
+        results = await _judge_current(query, results, None if per_document else keep)
+    elif use_rerank:
         results = await reranker.rerank(query, results, top_k=keep)
         results = sorted(results, key=_is_stale)
     return cap_per_document(results, per_document, limit)
+
+
+async def _judge_current(query: str, results: list[dict], keep: int | None) -> list[dict]:
+    """Judge the first ``JUDGE_MAX_PASSAGES`` current passages; the rest of the current ones follow, then stale ones.
+
+    Old versions are never sent to the judge, so one cannot be promoted over a current document.
+    """
+    current = [r for r in results if not _is_stale(r)]
+    stale = [r for r in results if _is_stale(r)]
+    cap = config.JUDGE_MAX_PASSAGES
+    judged = await reranker.judge_rerank(query, current[:cap])
+    return (judged + current[cap:] + stale)[:keep]  # keep=None: all of it
 
 
 def cap_per_document(results: list[dict], per_document: int, limit: int) -> list[dict]:

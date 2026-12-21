@@ -88,7 +88,11 @@ which is what the optional groundedness check is for.
    such as a ticket number or a name that vector similarity alone ranks low.
 4. **Rerank (optional).** If `RERANK_ENABLED=true`, your rerank model rescores the candidates
    against the query and the list is re-sorted by that score. If reranking is disabled or the
-   call fails, the blended order is kept.
+   call fails, the blended order is kept. With `RERANK_BACKEND=judge` this step is done by your
+   chat model instead (search and chat only): the search takes `JUDGE_CANDIDATES` (100) candidates,
+   drops old versions, and the model rates the first `JUDGE_MAX_PASSAGES` (30) current passages
+   0 to 9 for how well each answers the question. Passages are ordered by the whole-number
+   score, ties keep the blended order, and a rating failure keeps the blended order.
 5. **Return** the top `limit` chunks, plus the layered context text described in
    [Ask](#ask).
 

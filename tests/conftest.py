@@ -13,6 +13,7 @@ import forge.config as config
 @pytest.fixture(autouse=True)
 def _no_live_reranker(monkeypatch):
     monkeypatch.setattr(config, "RERANK_ENABLED", False)
+    monkeypatch.setattr(config, "RERANK_BACKEND", "cross-encoder")  # the judge calls the chat model
 
 
 @pytest.fixture(autouse=True)

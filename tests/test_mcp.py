@@ -164,6 +164,12 @@ class TestMCPTransport:
         resp = client.post("/mcp", content=b"not json", headers={"Content-Type": "application/json"})
         assert resp.status_code == 200
 
+    def test_deeply_nested_json_is_a_parse_error_not_a_500(self, client):
+        # json.loads raises RecursionError, not ValueError, on a body nested past the recursion limit
+        resp = client.post("/mcp", content=b"[" * 100_000, headers={"Content-Type": "application/json"})
+        assert resp.status_code == 200
+        assert resp.json()["error"]["code"] == -32700
+
     def test_invalid_type(self, client):
         resp = client.post("/mcp", json="string")
         assert resp.status_code == 200

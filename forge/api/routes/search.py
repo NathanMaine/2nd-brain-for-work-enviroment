@@ -42,7 +42,8 @@ async def search(
     deep_n = 5 if layers >= 3 else 0
     error = None
     try:
-        ranked = await hybrid_search(q, limit=max(limit, 10) + deep_n, expert=expert, strict=True)
+        ranked = await hybrid_search(q, limit=max(limit, 10) + deep_n, expert=expert, strict=True,
+                                     interactive=True)
     except RetrievalUnavailable as exc:
         ranked, error = [], str(exc)
 

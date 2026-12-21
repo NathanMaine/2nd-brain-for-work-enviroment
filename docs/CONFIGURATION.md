@@ -73,6 +73,11 @@ What changes with `AI_BACKEND=remote` (each can be overridden by its own variabl
 | `RERANK_MODEL` | `qwen3-reranker-0.6b` | Reranker model name. |
 | `RERANK_ENABLED` | `true` | `false` skips reranking (results keep vector and keyword order). Set `false` if your API has no rerank endpoint. |
 | `RERANK_TIMEOUT` | `60` | Seconds per rerank request. |
+| `RERANK_BACKEND` | `cross-encoder` | `judge` makes search and chat use the judge reranker instead: your chat model (`LLM_URL`, `LLM_MODEL`) rates each current passage 0 to 9 for how well it answers the question, and passages are re-ordered by that whole-number score (ties keep the keyword-blend order). It needs no rerank server and works with `RERANK_ENABLED=false`. Old versions are never judged. Background checks (conflict check, discovery, review) are not affected. It adds model calls to every search and chat question, see [Operations](OPERATIONS.md). |
+| `JUDGE_CANDIDATES` | `100` | With the judge, how many passages the vector search returns before old versions are removed (at least 20). A larger pool reaches documents the plain search ranks low. |
+| `JUDGE_MAX_PASSAGES` | `30` | With the judge, the most current passages rated per search (at least 1); the rest follow in keyword-blend order. This caps the model calls per search. |
+| `JUDGE_CONCURRENCY` | `8` | With the judge, how many rating calls run at once across all searches together (at least 1). They share the chat server with answers being written. |
+| `JUDGE_DEADLINE` | `25` | With the judge, seconds allowed for all ratings of one search. When it is exceeded, or any rating fails (a timeout, a refused connection or an HTTP 429 or 5xx is tried 3 times; a reply that is not a score, or a request the server refuses, is not retried), the search keeps the keyword-blend order and no partial scores are used. After 3 searches in a row that hit the deadline or could not reach the server, the judge pauses for 60 seconds. In search results and chat sources, `rerank_score` is the judge's 0 to 9 score for the passages it rated and missing for the rest (null in chat sources). |
 
 ## Storage
 

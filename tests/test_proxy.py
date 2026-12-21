@@ -72,6 +72,33 @@ class TestListModels:
         assert "id" in data["data"][0]
 
 
+
+def _judge_spies():
+    """Spies for a judge-backend search: the vector search records its limit, the judge scorer is awaited."""
+    seen = {"limits": []}
+    hit = {"id": "a", "score": 0.9, "text": "a passage", "source": "a.md", "expert": "x", "title": "a"}
+
+    def search(vector, limit, expert=None):
+        seen["limits"].append(limit)
+        return [dict(hit)]
+    return seen, search, AsyncMock(return_value=None)
+
+class TestChatUsesTheJudge:
+    def test_a_chat_question_asks_for_the_big_pool_and_the_judge(self, client, monkeypatch):
+        import forge.config as config
+        monkeypatch.setattr(config, "RERANK_BACKEND", "judge")
+        seen, search, scorer = _judge_spies()
+        with patch("forge.core.llm_client.chat_completion", new_callable=AsyncMock, return_value=_llm_response()), \
+             patch("forge.layers.engine.get_context", new_callable=AsyncMock, return_value=LayeredContext(query="hi")), \
+             patch("forge.core.embeddings.get_embedding", new_callable=AsyncMock, return_value=[0.1]*768), \
+             patch("forge.core.qdrant_client.search_vectors", side_effect=search), \
+             patch("forge.core.reranker.judge_scores", scorer):
+            resp = client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "price?"}]})
+        assert resp.status_code == 200
+        assert seen["limits"] == [config.JUDGE_CANDIDATES]
+        scorer.assert_awaited_once()
+
+
 class TestChatCompletions:
     def test_basic_completion(self, client):
         with patch("forge.core.llm_client.chat_completion", new_callable=AsyncMock, return_value=_llm_response()), \
@@ -89,6 +116,11 @@ class TestChatCompletions:
 
     def test_invalid_json(self, client):
         resp = client.post("/v1/chat/completions", content=b"not json", headers={"Content-Type": "application/json"})
+        assert resp.status_code == 400
+
+    def test_deeply_nested_json_is_a_400_not_a_500(self, client):
+        # json.loads raises RecursionError, not ValueError, on a body nested past the recursion limit
+        resp = client.post("/v1/chat/completions", content=b"[" * 100_000, headers={"Content-Type": "application/json"})
         assert resp.status_code == 400
 
     def test_llm_unavailable(self, client):

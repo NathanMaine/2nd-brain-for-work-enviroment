@@ -116,6 +116,22 @@ CHAT_MAX_PER_DOCUMENT = _int_at_least("CHAT_MAX_PER_DOCUMENT", "0", 0)
 # A larger value reaches conflicts late in long files; model calls per document stay capped at 12 pairs.
 CONTRADICTION_MAX_CHUNKS = _int_at_least("CONTRADICTION_MAX_CHUNKS", "8", 1)
 
+# Judge reranker (see docs/CONFIGURATION.md): the chat model rates each current passage 0 to 9 for how well it
+# answers the question. Used by search and chat only, and only when RERANK_BACKEND=judge.
+RERANK_BACKEND = os.environ.get("RERANK_BACKEND", "cross-encoder").strip().lower()
+if RERANK_BACKEND not in ("cross-encoder", "judge"):
+    raise ValueError(f"RERANK_BACKEND must be 'cross-encoder' or 'judge', got {RERANK_BACKEND!r}")
+JUDGE_CANDIDATES = _int_at_least("JUDGE_CANDIDATES", "100", 20)
+JUDGE_MAX_PASSAGES = _int_at_least("JUDGE_MAX_PASSAGES", "30", 1)
+JUDGE_CONCURRENCY = _int_at_least("JUDGE_CONCURRENCY", "8", 1)
+_JUDGE_DEADLINE_RAW = os.environ.get("JUDGE_DEADLINE", "25")
+try:
+    JUDGE_DEADLINE = float(_JUDGE_DEADLINE_RAW)
+except ValueError:
+    raise ValueError(f"JUDGE_DEADLINE must be a number of seconds, got {_JUDGE_DEADLINE_RAW!r}") from None
+if JUDGE_DEADLINE <= 0:
+    raise ValueError(f"JUDGE_DEADLINE must be above 0 seconds, got {JUDGE_DEADLINE}")
+
 # Search
 SEARCH_DEFAULT_LIMIT = 10
 SEARCH_CANDIDATE_MULTIPLIER = 3
