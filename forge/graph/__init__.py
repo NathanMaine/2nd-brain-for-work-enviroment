@@ -1,4 +1,4 @@
-"""Knowledge graph subsystem — models, Parquet store, and cuGraph engine."""
+"""Knowledge graph subsystem — models, Parquet store, and networkx engine."""
 from forge.graph.models import (
     Contradiction,
     Edge,

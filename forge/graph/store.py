@@ -1,6 +1,6 @@
 """Parquet-backed persistence for the NeuralForge knowledge graph.
 
-Uses pandas (NOT cuDF) so the store works on any platform without a GPU.
+Uses pandas so the store works on any platform without a GPU.
 Nodes and edges are stored as DataFrames and persisted to Parquet files.
 """
 import filecmp

@@ -92,7 +92,7 @@ All published ports bind to `127.0.0.1` only.
 | **Judge** | `POST /api/judge` + MCP `judge_claim`: verifies a claim or answer against retrieved evidence → supported / contradicted / insufficient, with cited chunk ids | **New** |
 | Relationship discovery | scheduled worker compares entity pairs on shared topics, persists edges with evidence | **Fixed**: upstream never persisted edges (result discarded) and mapped `agrees`→`related_to` due to enum mismatch |
 | Contradiction detection | (a) graph: `contradicts` edges, paired with `agrees_with` only on the same node pair; (b) **claim-level**: newly ingested or changed documents are checked against nearest chunks from other documents, and conflicts are stored as `contradicts` edges between document nodes with both excerpts as evidence | **Extended**: upstream only saw pre-existing edges and paired any agree edge touching either node (noisy) |
-| Expert communities | Louvain (networkx) | cuGraph not used on Mac (code path left in place, inactive); networkx is fast enough under ~10K nodes |
+| Expert communities | Louvain (networkx) | cuGraph is not used (NVIDIA-only; its code path was removed); networkx is fast enough under ~10K nodes |
 | Influence ranking | PageRank × topic-matched edges (node names and edge `topic` metadata) | Topic match extended to edge metadata |
 | Temporal knowledge | `valid_from`/`valid_to`, `supersedes`, timeline, as-of queries | Unchanged |
 | Shortest path / traversal | networkx | Unchanged |
@@ -201,5 +201,4 @@ Local mode:
 - Non-OpenAI-compatible AI APIs, separate keys per service, OAuth/SSO token flows, request signing
 - Multi-user access, SharePoint permission trimming (single-user, localhost-only by design)
 - Audio/video transcription (upstream listed media types but had no transcriber)
-- NIM, Triton, TensorRT-LLM, NeMo Guardrails (NVIDIA-only; removed). cuGraph's code path
-  remains but never activates on macOS.
+- NIM, Triton, TensorRT-LLM, NeMo Guardrails and cuGraph (NVIDIA-only; removed).

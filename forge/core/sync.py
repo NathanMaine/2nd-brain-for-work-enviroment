@@ -1,4 +1,4 @@
-"""Data consistency -- single write path for Qdrant + cuGraph sync.
+"""Data consistency -- single write path for Qdrant and the graph.
 
 Every write to the knowledge base goes through DataSync so that both
 the vector store (Qdrant) and the knowledge graph stay in lockstep.

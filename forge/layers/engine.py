@@ -35,7 +35,7 @@ class LayeredContext(BaseModel):
 
     query: str = ""
     layer_0: str = ""   # Identity / system prompt
-    layer_1: str = ""   # Graph context (cuGraph rankings + contradictions)
+    layer_1: str = ""   # Graph context (rankings + contradictions)
     layer_2: str = ""   # Chunks from vector search
     layer_3: str = ""   # Deep search uncompressed chunks
     total_tokens: int = 0
