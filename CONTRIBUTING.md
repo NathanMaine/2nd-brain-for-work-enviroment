@@ -9,6 +9,7 @@ Changes are welcome through pull requests to this repository.
 3. Run the suite and, if you have the models installed, the smoke test:
 
    ```bash
+   ruff check .
    python -m pytest -q
    python3 scripts/smoke_test.py
    ```
@@ -22,7 +23,8 @@ No models, AI service access or Docker are needed for development; the test suit
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt ruff==0.17.6
+ruff check .
 python -m pytest -q
 ```
 
@@ -40,6 +42,9 @@ KNOWLEDGE_DIR=$HOME/Knowledge uvicorn forge.api.main:app --port 8091
 
 - Python 3.12 for the application; `examples/kb.py` and `scripts/smoke_test.py` must also run
   on the macOS system Python (3.9), standard library only.
+- `ruff check .` must pass (rules in `pyproject.toml`). CI runs it and the full test suite on every
+  push to `main` and on pull requests. A handler that must catch broad `Exception` carries
+  `# noqa: BLE001 - reason`.
 - Follow the patterns of the surrounding code; type hints on public functions.
 - Every behaviour change gets a test. Tests must not contact real services: use
   `tests/fakes.py`, `httpx.MockTransport` or mocks.
@@ -57,7 +62,7 @@ KNOWLEDGE_DIR=$HOME/Knowledge uvicorn forge.api.main:app --port 8091
 | --- | --- |
 | an HTTP route | [docs/API_REFERENCE.md](docs/API_REFERENCE.md) |
 | an environment variable | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) |
-| an MCP tool | [docs/MCP_TOOLS.md](docs/MCP_TOOLS.md) |
+| an MCP tool (declare it once with `@tool` in `forge/mcp/tools.py`) | [docs/MCP_TOOLS.md](docs/MCP_TOOLS.md) |
 | an `examples/kb.py` command | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) |
 | a `scripts/models.sh` command | [docs/OPERATIONS.md](docs/OPERATIONS.md) or [docs/SETUP.md](docs/SETUP.md) |
 | a node or edge type | [docs/GRAPH_ALGORITHMS.md](docs/GRAPH_ALGORITHMS.md) |

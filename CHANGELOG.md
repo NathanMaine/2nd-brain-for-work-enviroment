@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Changed (code quality pass)
+
+- Lint and CI: `ruff check .` (rules in `pyproject.toml`) and the full test suite run on every push to `main` and on pull requests (`.github/workflows/ci.yml`).
+- Removed the unused cuGraph code paths; graph analysis runs on networkx only.
+- `content_hash` uses SHA-256. Document ids are unchanged (they are stored), and a test pins them.
+- Exceptions are chained (`from exc` / `from None`); broad handlers were narrowed, now log a traceback, or are marked `# noqa: BLE001` with a reason.
+- Large functions split into helpers (chat proxy, folder sync, context layers); behaviour unchanged. The dashboard counts chunks per expert in one Qdrant request instead of one per expert.
+- MCP tools are declared once with `@tool` in `forge/mcp/tools.py`; the tool list and dispatch are built from it and `tools/list` output is unchanged.
+- Auto-capture statistics are read through `get_auto_capture_stats()`.
+
 ### Removed (blog scraper)
 
 - The blog scraper is gone: `POST /api/ingest/blog`, `GET` and `POST /api/ingest/sources`, the daily 02:00 scrape job, `SCRAPE_ENABLED`, `SCRAPE_REQUEST_DELAY` and `SCRAPE_REQUEST_TIMEOUT`, `forge/ingest/blog_scraper.py`, `forge/workers/scrape_worker.py` and the unused `BlogSource` model. It was off by default and made outbound internet requests; the knowledge folder, notes, uploads and conversation imports cover the ways content gets in. To index an article, save it into the knowledge folder. A start-up warning appears if `SCRAPE_ENABLED` is still set. Documents and articles already indexed are not affected.

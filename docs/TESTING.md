@@ -15,7 +15,8 @@ configuration change. Run the container test before deploying a code change.
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt ruff==0.17.6
+ruff check .
 python -m pytest -q
 ```
 
