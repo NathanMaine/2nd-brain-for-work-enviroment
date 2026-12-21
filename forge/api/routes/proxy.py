@@ -65,7 +65,7 @@ async def chat_completions(
     """
     try:
         body = await request.json()
-    except Exception:
+    except ValueError:  # malformed JSON or bytes that are not UTF-8
         return JSONResponse(
             status_code=400,
             content={"error": {"message": "Invalid JSON body", "type": "invalid_request_error"}},
@@ -171,8 +171,8 @@ async def chat_completions(
         # Answering now would be answering without the documents.
         logger.error("Retrieval unavailable, refusing to answer: %s", exc)
         return _retrieval_error_response()
-    except Exception as exc:
-        logger.warning("Context retrieval failed (non-fatal): %s", exc)
+    except Exception:
+        logger.warning("Context retrieval failed (non-fatal)", exc_info=True)
         chunks_used = []  # the model gets no documents, so there is nothing to cite
 
     # --- Inject context into messages ---
@@ -271,8 +271,8 @@ async def _stream_response(messages: list[dict], max_tokens: int, footer: str = 
         first = await chunks.__anext__()
     except StopAsyncIteration:
         first = None
-    except Exception as exc:
-        logger.error("Streaming error: %s", exc)
+    except Exception:
+        logger.exception("Streaming error")
         return _llm_error_response()
 
     def _footer_chunk() -> str:
@@ -314,8 +314,8 @@ async def _stream_response(messages: list[dict], max_tokens: int, footer: str = 
             if pending and answered:
                 yield _footer_chunk()
             yield "data: [DONE]\n\n"
-        except Exception as exc:
-            logger.error("Streaming error: %s", exc)
+        except Exception:
+            logger.exception("Streaming error")
             error_chunk = {
                 "error": {"message": "LLM stream failed before the answer was complete",
                           "type": "server_error"},
@@ -373,8 +373,8 @@ async def _review_response(query: str, guardrails, stream: bool):
                     if not task.done():
                         yield ": keepalive\n\n"
                 result, error = task.result()
-            except Exception as exc:
-                logger.error("Review stream failed: %s", exc)
+            except Exception:
+                logger.exception("Review stream failed")
                 result, error = None, _llm_error_response()
             finally:
                 if not task.done():

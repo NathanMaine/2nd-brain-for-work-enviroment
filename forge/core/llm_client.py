@@ -231,5 +231,5 @@ async def ping(url: str | None = None) -> bool:
         async with httpx.AsyncClient(timeout=httpx.Timeout(3.0), headers=ai_headers()) as client:
             resp = await client.get(target)
             return resp.status_code == 200
-    except Exception:
+    except (httpx.HTTPError, httpx.InvalidURL):
         return False

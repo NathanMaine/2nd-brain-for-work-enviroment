@@ -360,8 +360,8 @@ def ensure_collection(dim: int) -> str:
                 f"/collections/{QDRANT_COLLECTION}/index",
                 json={"field_name": field, "field_schema": "keyword"},
             ).raise_for_status()
-        except Exception:
-            logger.warning("Could not create payload index on %r", field)
+        except httpx.HTTPError:
+            logger.warning("Could not create payload index on %r", field, exc_info=True)
     logger.info("Created Qdrant collection %r (dim=%d)", QDRANT_COLLECTION, dim)
     return "created"
 

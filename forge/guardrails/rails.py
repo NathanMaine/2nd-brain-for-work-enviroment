@@ -91,7 +91,7 @@ class GuardrailsEngine:
         try:
             from forge.api.main import get_graph_engine
             return get_graph_engine()
-        except Exception:
+        except ImportError:  # the API module is not importable (for example in a script)
             return None
 
     # ------------------------------------------------------------------

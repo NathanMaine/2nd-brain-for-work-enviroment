@@ -496,6 +496,18 @@ class TestEnsureCollection:
         indexed = [c[1]["json"]["field_name"] for c in put.call_args_list[1:]]
         assert indexed == ["creator", "document_id", "source_type", "entity_type"]
 
+    def test_a_failed_payload_index_does_not_fail_the_collection(self):
+        import httpx
+        from forge.core import qdrant_client as qc
+        ok = MagicMock()
+        ok.raise_for_status.return_value = None
+        bad = MagicMock()
+        bad.raise_for_status.side_effect = httpx.HTTPStatusError("boom", request=MagicMock(), response=MagicMock())
+        with patch.object(qc, "get_collection_info", return_value=None), \
+             patch.object(qc, "_put", side_effect=[ok, bad, ok, ok, ok]) as put:
+            assert qc.ensure_collection(2560) == "created"
+        assert put.call_count == 5  # the collection, then every index is still attempted
+
     def test_existing_matching_dimension(self):
         from forge.core import qdrant_client as qc
         with patch.object(qc, "get_collection_info", return_value=self._info(2560)), \

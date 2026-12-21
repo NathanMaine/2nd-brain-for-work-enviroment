@@ -160,7 +160,7 @@ class TestEventStreamEndpoint:
             try:
                 event = queue.get_nowait()
                 yield f"event: {event['type']}\ndata: {{}}\n\n"
-            except Exception:
+            except asyncio.QueueEmpty:
                 yield "event: empty\ndata: {}\n\n"
 
         from forge.api.routes.events import publish_event

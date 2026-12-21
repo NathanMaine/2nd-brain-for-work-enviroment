@@ -368,3 +368,10 @@ class TestExtractExpertNames:
     def test_multi_word_name(self):
         names = _extract_expert_names("According to John Von Neumann this is valid")
         assert any("John" in n for n in names)
+
+
+def test_no_graph_when_the_api_module_cannot_be_imported(monkeypatch):
+    """Used from a script, outside the running API, the engine has no graph and still works."""
+    import sys
+    monkeypatch.setitem(sys.modules, "forge.api.main", None)  # makes `import forge.api.main` fail
+    assert GuardrailsEngine()._graph() is None
