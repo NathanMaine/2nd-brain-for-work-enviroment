@@ -69,7 +69,7 @@ class DataSync:
         try:
             vecs = await embeddings.get_embeddings_batch(chunks)
         except Exception as exc:
-            logger.error("Embedding failed: %s", exc)
+            logger.exception("Embedding failed")
             result["errors"].append(f"embedding_failed: {exc}")
             return result
 
@@ -100,7 +100,7 @@ class DataSync:
                 upserted = qdrant_client.upsert_points(points)
                 result["chunks_upserted"] = upserted
             except Exception as exc:
-                logger.error("Qdrant upsert failed: %s", exc)
+                logger.exception("Qdrant upsert failed")
                 result["errors"].append(f"qdrant_upsert_failed: {exc}")
                 return result
 

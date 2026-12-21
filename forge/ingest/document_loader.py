@@ -235,7 +235,8 @@ def _load_docx_structured(filepath: str) -> dict | None:
         return None
     try:
         document = docx.Document(filepath)
-    except Exception:
+    except Exception:  # python-docx raises many kinds of error on a damaged file; the caller falls back
+        logger.debug("python-docx could not read %s; using raw XML extraction", filepath, exc_info=True)
         return None
 
     from docx.text.paragraph import Paragraph

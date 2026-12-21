@@ -24,8 +24,8 @@ async def get_dashboard():
     try:
         total_chunks = qdrant_client.get_total_chunks()
         qdrant_status = qdrant_client.get_status()
-    except Exception:
-        pass
+    except Exception:  # the dashboard must still load when Qdrant misbehaves
+        logger.warning("Could not read Qdrant status for the dashboard", exc_info=True)
 
     guardrails = get_guardrails_engine()
 
@@ -66,8 +66,8 @@ async def list_experts():
         chunk_count = 0
         try:
             chunk_count = qdrant_client.count_chunks_for_expert(expert.name)
-        except Exception:
-            pass
+        except Exception:  # one expert's count must not break the list
+            logger.warning("Could not count chunks for %r", expert.name, exc_info=True)
 
         slug = slugify(expert.name)
         edge_count = len(engine.store.get_edges_for_node(expert.id))
@@ -131,8 +131,8 @@ async def get_expert_detail(slug: str):
     chunk_count = 0
     try:
         chunk_count = qdrant_client.count_chunks_for_expert(expert.name)
-    except Exception:
-        pass
+    except Exception:  # the page still loads without the count
+        logger.warning("Could not count chunks for %r", expert.name, exc_info=True)
 
     # Get authority rankings
     rankings = []
@@ -141,8 +141,8 @@ async def get_expert_detail(slug: str):
             {"topic": r.topic, "score": r.score, "edge_count": r.edge_count}
             for r in engine.expert_authority(expert.name)
         ]
-    except Exception:
-        pass
+    except Exception:  # the rankings are an optional part of the page
+        logger.warning("Could not compute authority rankings for %r", expert.name, exc_info=True)
 
     return {
         "id": expert.id,

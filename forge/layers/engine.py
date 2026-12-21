@@ -166,8 +166,8 @@ async def get_context(
 
                     ctx.layer_2 = truncate_to_budget(combined, layer2_budget)
                     layers_used.append(2)
-            except Exception as exc:
-                logger.error("Layer 2 search failed: %s", exc)
+            except Exception:
+                logger.exception("Layer 2 search failed")
 
     # ----------------------------------------------------------
     # Layer 3: Deep search (uncompressed)
@@ -187,8 +187,8 @@ async def get_context(
                     combined = "\n\n".join(chunk_texts)
                     ctx.layer_3 = truncate_to_budget(combined, layer3_budget)
                     layers_used.append(3)
-            except Exception as exc:
-                logger.error("Layer 3 deep search failed: %s", exc)
+            except Exception:
+                logger.exception("Layer 3 deep search failed")
 
     # ----------------------------------------------------------
     # Finalize
@@ -270,8 +270,8 @@ def _build_graph_context(
                     f"(edges={r.edge_count})"
                 )
             parts.append("\n".join(lines))
-    except Exception as exc:
-        logger.warning("Failed to get expert rankings: %s", exc)
+    except Exception:
+        logger.warning("Failed to get expert rankings", exc_info=True)
 
     # Contradictions
     try:
@@ -281,8 +281,8 @@ def _build_graph_context(
             for c in contradictions[:3]:
                 lines.append(f"  - {c.explanation}")
             parts.append("\n".join(lines))
-    except Exception as exc:
-        logger.warning("Failed to get contradictions: %s", exc)
+    except Exception:
+        logger.warning("Failed to get contradictions", exc_info=True)
 
     return "\n\n".join(parts)
 
@@ -299,7 +299,8 @@ def _get_expert_rankings(
                 if r.expert_name.lower() == expert_filter.lower()
             ]
         return [r.expert_name for r in rankings[:5]]
-    except Exception:
+    except Exception:  # the same failure is already logged where the graph text is built
+        logger.debug("Could not get expert rankings", exc_info=True)
         return []
 
 

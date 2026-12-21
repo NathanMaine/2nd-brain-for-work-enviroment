@@ -61,7 +61,7 @@ async def _ensure_collection_with_retry(qdrant_client, attempts: int | None = No
         except qdrant_client.CollectionDimensionMismatch as exc:
             logger.error("%s", exc)
             return "dimension_mismatch"
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - Qdrant may simply not be up yet; any failure is retried
             if attempt >= attempts:
                 logger.warning("Qdrant unavailable after %d attempts (non-fatal): %s", attempts, exc)
                 return "unavailable"
@@ -96,8 +96,8 @@ async def lifespan(app: FastAPI):
         if not bootstrap_result.get("skipped"):
             graph_store.save()
             logger.info("Graph bootstrapped: %s", bootstrap_result)
-    except Exception as exc:
-        logger.warning("Bootstrap failed (non-fatal): %s", exc)
+    except Exception:
+        logger.warning("Bootstrap failed (non-fatal)", exc_info=True)
 
     # 3. Init guardrails
     guardrails_engine = GuardrailsEngine(graph_engine=graph_engine)
@@ -105,8 +105,8 @@ async def lifespan(app: FastAPI):
     # 4. Start background scheduler
     try:
         start_scheduler()
-    except Exception as exc:
-        logger.warning("Scheduler start failed (non-fatal): %s", exc)
+    except Exception:
+        logger.warning("Scheduler start failed (non-fatal)", exc_info=True)
 
     logger.info("NeuralForge ready")
     yield
@@ -230,7 +230,8 @@ async def health_check():
 
     try:
         qdrant_status = qdrant_client.get_status()
-    except Exception:
+    except Exception:  # a health probe must report "red", not fail
+        logger.warning("Qdrant status check failed", exc_info=True)
         qdrant_status = "red"
 
     async def _skipped():

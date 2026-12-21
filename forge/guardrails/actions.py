@@ -180,8 +180,8 @@ async def self_correction(
             # If we got a response, return it (caller can re-check)
             logger.info("Self-correction attempt %d/%d produced new response", attempt, max_retries)
             return corrected
-        except Exception as exc:
-            logger.warning("Self-correction attempt %d/%d failed: %s", attempt, max_retries, exc)
+        except Exception:
+            logger.warning("Self-correction attempt %d/%d failed", attempt, max_retries, exc_info=True)
 
     return corrected
 

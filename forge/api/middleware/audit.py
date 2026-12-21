@@ -64,5 +64,5 @@ def _write_audit(entry: dict) -> None:
         os.makedirs(os.path.dirname(_AUDIT_FILE), exist_ok=True)
         with open(_AUDIT_FILE, "a") as f:
             f.write(json.dumps(entry) + "\n")
-    except Exception as exc:
-        logger.warning("Failed to write audit log: %s", exc)
+    except Exception:  # an audit failure must never turn a good request into an error
+        logger.warning("Failed to write audit log", exc_info=True)
