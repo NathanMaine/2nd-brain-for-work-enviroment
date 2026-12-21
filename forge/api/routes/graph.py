@@ -1,6 +1,5 @@
 """Graph REST API -- full CRUD + cuGraph-powered queries."""
 import logging
-from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -16,13 +15,13 @@ logger = logging.getLogger(__name__)
 class CreateNodeRequest(BaseModel):
     name: str
     node_type: str
-    description: Optional[str] = None
-    metadata: Optional[dict] = None
+    description: str | None = None
+    metadata: dict | None = None
 
 
 class UpdateNodeRequest(BaseModel):
-    description: Optional[str] = None
-    metadata: Optional[dict] = None
+    description: str | None = None
+    metadata: dict | None = None
 
 
 class CreateEdgeRequest(BaseModel):
@@ -33,14 +32,14 @@ class CreateEdgeRequest(BaseModel):
     confidence: float = 1.0
     source: str = "manual"
     evidence: list[str] = Field(default_factory=list)
-    metadata: Optional[dict] = None
+    metadata: dict | None = None
 
 
 class UpdateEdgeRequest(BaseModel):
-    weight: Optional[float] = None
-    confidence: Optional[float] = None
-    evidence: Optional[list[str]] = None
-    metadata: Optional[dict] = None
+    weight: float | None = None
+    confidence: float | None = None
+    evidence: list[str] | None = None
+    metadata: dict | None = None
 
 
 # --- Helpers ---
@@ -79,8 +78,8 @@ async def create_node(req: CreateNodeRequest):
 
 @router.get("/nodes")
 async def list_nodes(
-    node_type: Optional[str] = Query(None),
-    q: Optional[str] = Query(None, description="Search by name"),
+    node_type: str | None = Query(None),
+    q: str | None = Query(None, description="Search by name"),
     limit: int = Query(100, ge=1, le=1000),
 ):
     """List graph nodes, optionally filtered by type or name search."""
@@ -207,8 +206,8 @@ async def delete_edge(edge_id: str):
 async def traverse_graph(
     node_id: str = Query(...),
     depth: int = Query(2, ge=1, le=10),
-    edge_types: Optional[str] = Query(None, description="Comma-separated edge types"),
-    as_of: Optional[str] = Query(None, description="ISO date for temporal filter"),
+    edge_types: str | None = Query(None, description="Comma-separated edge types"),
+    as_of: str | None = Query(None, description="ISO date for temporal filter"),
 ):
     """BFS traversal from a node."""
     engine = _get_engine()
@@ -219,7 +218,7 @@ async def traverse_graph(
 
 @router.get("/contradictions")
 async def find_contradictions(
-    topic: Optional[str] = Query(None),
+    topic: str | None = Query(None),
 ):
     """Find contradicting edges in the graph."""
     engine = _get_engine()
@@ -325,7 +324,7 @@ async def get_shortest_path(
 @router.get("/timeline")
 async def get_timeline(
     since: str = Query(..., description="ISO date string"),
-    topic: Optional[str] = Query(None),
+    topic: str | None = Query(None),
     basis: str = Query("document", pattern="^(document|recorded)$", description=(
         "document: date each edge by its documents' modified dates; "
         "recorded: by when the edge was created")),

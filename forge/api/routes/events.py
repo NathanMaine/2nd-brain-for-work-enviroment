@@ -4,7 +4,7 @@ import json
 import logging
 import time
 from collections import deque
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
@@ -51,7 +51,7 @@ async def _event_stream(queue: asyncio.Queue) -> AsyncGenerator[str, None]:
                 event = await asyncio.wait_for(queue.get(), timeout=_HEARTBEAT_INTERVAL)
                 line = f"event: {event['type']}\ndata: {json.dumps(event['data'])}\n\n"
                 yield line
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 # Send heartbeat
                 yield f": heartbeat {time.time()}\n\n"
     except asyncio.CancelledError:

@@ -12,7 +12,6 @@ from forge.workers.scheduler import (
     stop_scheduler,
     is_running,
     get_jobs,
-    _scheduler,
 )
 from forge.workers.discovery_worker import run_discovery
 from forge.workers.scrape_worker import run_scrape

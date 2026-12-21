@@ -4,14 +4,12 @@ The engine no longer depends on NeMo Guardrails.  Covers enabled/disabled
 modes, prompt-injection blocking, PII scrubbing, attribution notes,
 the optional groundedness judge, provenance, and the guarded pipeline.
 """
-import re
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 import forge.config as config
 from forge.guardrails.rails import GuardrailsEngine, _candidate_names, detect_prompt_injection
-from forge.guardrails import actions
 from forge.guardrails.actions import (
     _extract_expert_names,
     add_provenance,

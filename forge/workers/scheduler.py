@@ -5,7 +5,6 @@ Runs knowledge-folder sync (every KNOWLEDGE_SYNC_MINUTES), discovery
 scraping (daily at 2 AM) as background jobs.
 """
 import logging
-from typing import Optional
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
@@ -14,7 +13,7 @@ from forge.config import DISCOVERY_INTERVAL_HOURS
 
 logger = logging.getLogger(__name__)
 
-_scheduler: Optional[AsyncIOScheduler] = None
+_scheduler: AsyncIOScheduler | None = None
 
 
 def get_scheduler() -> AsyncIOScheduler:

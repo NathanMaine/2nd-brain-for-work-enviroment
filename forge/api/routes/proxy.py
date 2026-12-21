@@ -15,7 +15,6 @@ import json
 import logging
 import time
 import uuid
-from typing import Optional
 
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -53,8 +52,8 @@ async def list_models():
 @router.post("/v1/chat/completions")
 async def chat_completions(
     request: Request,
-    x_neuralforge_bypass: Optional[str] = Header(None, alias="x-neuralforge-bypass"),
-    x_neuralforge_review: Optional[str] = Header(None, alias="x-neuralforge-review"),
+    x_neuralforge_bypass: str | None = Header(None, alias="x-neuralforge-bypass"),
+    x_neuralforge_review: str | None = Header(None, alias="x-neuralforge-review"),
 ):
     """OpenAI-compatible chat completion with auto-RAG + guardrails.
 

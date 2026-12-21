@@ -6,8 +6,7 @@ environments and testing.
 import logging
 import time
 from collections import Counter, deque
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import datetime, UTC
 
 from forge.graph.models import (
     Contradiction,
@@ -33,7 +32,7 @@ except ImportError:
 
     HAS_CUGRAPH = False
 
-def _parse_when(text) -> Optional[datetime]:
+def _parse_when(text) -> datetime | None:
     """An ISO date or date-time as an aware datetime (a plain one counts as UTC), else None."""
     if not isinstance(text, str):
         return None
@@ -41,7 +40,7 @@ def _parse_when(text) -> Optional[datetime]:
         when = datetime.fromisoformat(text.strip())
     except ValueError:
         return None
-    return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+    return when if when.tzinfo else when.replace(tzinfo=UTC)
 
 
 # Node types that can carry authority in influence rankings
@@ -178,8 +177,8 @@ class GraphEngine:
         self,
         node_id: str,
         depth: int = 2,
-        edge_types: Optional[list[EdgeType | str]] = None,
-        as_of: Optional[str] = None,
+        edge_types: list[EdgeType | str] | None = None,
+        as_of: str | None = None,
     ) -> TraversalResult:
         """BFS traversal from a node up to ``depth`` hops.
 
@@ -231,7 +230,7 @@ class GraphEngine:
             depth=max_depth_reached,
         )
 
-    def pagerank(self, personalization: Optional[dict[str, float]] = None) -> dict[str, float]:
+    def pagerank(self, personalization: dict[str, float] | None = None) -> dict[str, float]:
         """Compute PageRank scores for all nodes.
 
         Args:
@@ -298,7 +297,7 @@ class GraphEngine:
         except (nx.NetworkXNoPath, nx.NodeNotFound):
             return []
 
-    def find_contradictions(self, topic: Optional[str] = None) -> list[Contradiction]:
+    def find_contradictions(self, topic: str | None = None) -> list[Contradiction]:
         """Find contradicting edges in the graph.
 
         Contradictions are pairs of edges where one is ``contradicts`` or
@@ -377,7 +376,7 @@ class GraphEngine:
 
         return contradictions
 
-    def _edge_matches_topic(self, edge: Edge, topic: Optional[str], check_nodes: bool = True) -> bool:
+    def _edge_matches_topic(self, edge: Edge, topic: str | None, check_nodes: bool = True) -> bool:
         """True if *topic* is empty or appears in edge topic/summary metadata or endpoint names."""
         if not topic:
             return True
@@ -468,7 +467,7 @@ class GraphEngine:
         return dates
 
     @staticmethod
-    def _event_date(source_id: str, target_id: str, created_at, doc_dates) -> tuple[Optional[datetime], str, str]:
+    def _event_date(source_id: str, target_id: str, created_at, doc_dates) -> tuple[datetime | None, str, str]:
         """(date, as written, where it came from) for one edge, dated by its documents when it has any."""
         found = [doc_dates[n] for n in (source_id, target_id) if n in doc_dates]
         if found:
@@ -487,7 +486,7 @@ class GraphEngine:
                                            self._document_dates())
         return text, source
 
-    def timeline(self, date: str, topic: Optional[str] = None,
+    def timeline(self, date: str, topic: str | None = None,
                  basis: str = "document") -> list[tuple[Edge, str, str]]:
         """Edges that changed on or after *date*, each with its date and where that came from.
 
@@ -530,7 +529,7 @@ class GraphEngine:
             results.append((edge, text, source))
         return results
 
-    def find_changes_since(self, date: str, topic: Optional[str] = None,
+    def find_changes_since(self, date: str, topic: str | None = None,
                            basis: str = "document") -> list[Edge]:
         """Edges that changed on or after *date*; see :meth:`timeline` for the meaning of *basis*."""
         return [edge for edge, _, _ in self.timeline(date, topic=topic, basis=basis)]
@@ -601,7 +600,7 @@ class GraphEngine:
             metadata=metadata if metadata else None,
         )
 
-    def get_expert(self, name: str) -> Optional[Node]:
+    def get_expert(self, name: str) -> Node | None:
         """Get an expert node by name."""
         node = self.store.get_node_by_name(name)
         if node is not None and node.node_type == NodeType.expert:
@@ -627,7 +626,7 @@ class GraphEngine:
             metadata=metadata if metadata else None,
         )
 
-    def get_concept(self, name: str) -> Optional[Node]:
+    def get_concept(self, name: str) -> Node | None:
         """Get a concept node by name."""
         node = self.store.get_node_by_name(name)
         if node is not None and node.node_type == NodeType.concept:
@@ -638,7 +637,7 @@ class GraphEngine:
         """Return all concept nodes."""
         return self.store.get_nodes_by_type(NodeType.concept)
 
-    def get_entity(self, name: str) -> Optional[Node]:
+    def get_entity(self, name: str) -> Node | None:
         """Get a node of any type by exact name."""
         return self.store.get_node_by_name(name)
 
@@ -667,7 +666,7 @@ class GraphEngine:
         expert_b: str,
         rel_type: str,
         **metadata,
-    ) -> Optional[Edge]:
+    ) -> Edge | None:
         """Add or refresh a relationship between two entities (any node type) by name.
 
         A repeat of the same pair, type and topic updates the existing edge.
@@ -716,7 +715,7 @@ class GraphEngine:
         )
 
     def _same_relationship(self, a_id: str, b_id: str, edge_type: EdgeType,
-                           topic: Optional[str]) -> list[Edge]:
+                           topic: str | None) -> list[Edge]:
         """Edges (active or expired) that state the same relationship."""
         wanted = str(topic or "").strip().lower()
         symmetric = edge_type in _SYMMETRIC_TYPES

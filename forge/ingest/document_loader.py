@@ -10,7 +10,6 @@ import io
 import logging
 import os
 from pathlib import Path
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -224,7 +223,7 @@ def _docx_blocks(container, is_heading) -> list[str]:
     return blocks
 
 
-def _load_docx_structured(filepath: str) -> Optional[dict]:
+def _load_docx_structured(filepath: str) -> dict | None:
     """Paragraph- and table-aware DOCX extraction via python-docx.
 
     Returns None if python-docx is missing or cannot parse the file, in

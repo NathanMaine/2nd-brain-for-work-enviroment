@@ -4,8 +4,7 @@ Implements the Model Context Protocol for NeuralForge, providing
 17+ tools for search, graph queries, context retrieval, and ingestion.
 """
 import logging
-import traceback
-from typing import Any, Optional
+from typing import Any
 
 from forge.mcp.tools import TOOL_DISPATCH, TOOL_DEFINITIONS, validate_arguments
 

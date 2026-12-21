@@ -6,7 +6,7 @@ or via the rails engine.
 """
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 logger = logging.getLogger(__name__)
 
@@ -205,7 +205,7 @@ async def log_rail_decision(
     query:
         The original query (for audit context).
     """
-    ts = datetime.now(timezone.utc).isoformat()
+    ts = datetime.now(UTC).isoformat()
     status = "ALLOWED" if decision else "BLOCKED"
     logger.info(
         "[RAIL_AUDIT] %s | rail=%s | status=%s | reason=%s | query=%.100s",

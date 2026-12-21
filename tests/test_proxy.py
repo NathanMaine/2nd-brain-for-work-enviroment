@@ -1,5 +1,4 @@
 """Tests for forge.api.routes.proxy -- OpenAI-compatible proxy with auto-RAG."""
-import json
 import pytest
 from unittest.mock import patch, MagicMock, AsyncMock
 from fastapi.testclient import TestClient
@@ -386,7 +385,7 @@ class TestStreamingError:
         """A stream that fails at once is an HTTP error, not a 200 (audit #6)."""
         async def erroring_stream(*args, **kwargs):
             raise RuntimeError("NIM connection failed")
-            yield  # noqa: unreachable -- required to make this function a generator
+            yield  # unreachable, but it makes this function a generator
 
         with patch("forge.core.llm_client.stream_completion", return_value=erroring_stream()):
             resp = client.post(

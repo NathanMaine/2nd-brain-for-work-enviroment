@@ -1,6 +1,5 @@
 """Analysis routes -- compare, judge, claim-level contradictions, folder sync."""
 import logging
-from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
@@ -19,8 +18,8 @@ class CompareRequest(BaseModel):
 
 class JudgeRequest(BaseModel):
     claim: str = Field(..., min_length=1)
-    topic: Optional[str] = Field(None, description="Retrieve evidence for this instead of the claim")
-    expert: Optional[str] = Field(None, description="Restrict evidence to one entity")
+    topic: str | None = Field(None, description="Retrieve evidence for this instead of the claim")
+    expert: str | None = Field(None, description="Restrict evidence to one entity")
     limit: int = Field(6, ge=1, le=20)
 
 
@@ -28,8 +27,8 @@ class NoteRequest(BaseModel):
     text: str = Field(..., min_length=1)
     entity: str = Field(..., min_length=1, description="Who/what the note is about")
     entity_type: str = Field("concept", description="expert, project, team, system, customer, product, decision, concept")
-    title: Optional[str] = None
-    check_contradictions: Optional[bool] = None
+    title: str | None = None
+    check_contradictions: bool | None = None
 
 
 class ScanRequest(BaseModel):
@@ -134,7 +133,7 @@ async def add_note(req: NoteRequest):
 
 
 @router.post("/ingest/folder/sync")
-async def sync_knowledge_folder(check_contradictions: Optional[bool] = None):
+async def sync_knowledge_folder(check_contradictions: bool | None = None):
     """Run an incremental sync of the mounted knowledge folder now."""
     from forge.ingest.folder_sync import sync_folder
 

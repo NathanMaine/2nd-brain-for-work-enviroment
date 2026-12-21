@@ -4,7 +4,6 @@ Covers all compression levels, filler removal, abbreviations,
 code/URL protection, confidence qualifiers, attribution preservation,
 deduplication, ratios, and edge cases.
 """
-import pytest
 
 from forge.layers.compressor import (
     compress,

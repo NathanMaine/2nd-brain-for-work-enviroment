@@ -159,7 +159,7 @@ class _Run:
         self.question = question
         self.step = "draft"
         self.calls = 0
-        self.seen: "OrderedDict[object, dict]" = OrderedDict()
+        self.seen: OrderedDict[object, dict] = OrderedDict()
         self.out: dict = {
             "question": question, "status": "complete", "failed_step": None, "reason": None,
             "answer": None, "confidence": None, "changed": [], "unchanged": [], "draft": None,
@@ -211,7 +211,7 @@ class _Run:
 
     def _pool(self, lists: list[list[dict]]) -> list[dict]:
         """One chunk list per search, interleaved so every angle is represented, capped."""
-        pool: "OrderedDict[object, dict]" = OrderedDict()
+        pool: OrderedDict[object, dict] = OrderedDict()
         for i in range(max((len(one) for one in lists), default=0)):
             for hits in lists:
                 if i < len(hits):
@@ -264,7 +264,7 @@ class _Run:
         self._show(pool)
 
         self.step = "positions"
-        groups: "OrderedDict[str, list[str]]" = OrderedDict()
+        groups: OrderedDict[str, list[str]] = OrderedDict()
         for label, c in labels.items():
             groups.setdefault(_group_of(c), []).append(label)
         kept = sorted(groups, key=lambda g: -len(groups[g]))[:config.REVIEW_MAX_GROUPS]
@@ -345,7 +345,7 @@ async def run_review(question: str) -> dict:
         await asyncio.wait_for(run.pipeline(), timeout=config.REVIEW_TIMEOUT)
     except ReviewStepError as exc:
         return run.fail(exc.step, exc.reason)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         return run.fail(run.step, f"time limit ({config.REVIEW_TIMEOUT:g}s) reached")
     except retrieval.RetrievalUnavailable:
         if run.out["draft"]:  # the draft exists, so return it rather than nothing

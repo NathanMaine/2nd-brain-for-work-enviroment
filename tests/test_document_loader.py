@@ -3,7 +3,6 @@
 Tests each format handler, the dispatcher, and error cases.
 """
 import csv
-import os
 import zipfile
 import pytest
 from unittest.mock import patch, MagicMock

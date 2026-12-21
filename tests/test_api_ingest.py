@@ -1,5 +1,4 @@
 """Tests for forge.api.routes.ingest -- upload, scrape, auto-capture."""
-import io
 import pytest
 from unittest.mock import patch, MagicMock, AsyncMock
 from fastapi.testclient import TestClient

@@ -30,7 +30,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Callable, Literal, Optional
+from typing import Literal
+from collections.abc import Callable
 
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
@@ -152,7 +153,7 @@ def _exact(root: Path, rel: str) -> bool:
     return True
 
 
-def _read(root: Path, rel: str, cache: dict) -> tuple[Optional[str], Optional[str]]:
+def _read(root: Path, rel: str, cache: dict) -> tuple[str | None, str | None]:
     """(normalised text, problem) for one file under *root*; cached."""
     if rel in cache:
         return cache[rel]
@@ -174,7 +175,7 @@ def _read(root: Path, rel: str, cache: dict) -> tuple[Optional[str], Optional[st
 def verify_set(questions: list[Question], knowledge_dir: str) -> list[str]:
     """Problems found in *questions* when checked against the files; empty when the set is sound."""
     root, problems = Path(knowledge_dir), []
-    cache: dict[str, tuple[Optional[str], Optional[str]]] = {}
+    cache: dict[str, tuple[str | None, str | None]] = {}
     for q in questions:
         def texts(paths):
             found = []
@@ -302,7 +303,7 @@ def score_answer(q: Question, answer: str) -> dict:
 
 # ----- running -----
 
-def _rate(numerator: int, denominator: int) -> Optional[float]:
+def _rate(numerator: int, denominator: int) -> float | None:
     return round(numerator / denominator, 3) if denominator else None
 
 
@@ -348,8 +349,8 @@ def _failed_answer(q: Question, exc: Exception) -> dict:
 
 
 def run(questions: list[Question], mode: str = "search", k: int = 8,
-        search: Optional[Callable] = None, chat: Optional[Callable] = None, review: Optional[Callable] = None,
-        review_categories: Optional[set] = None) -> dict:
+        search: Callable | None = None, chat: Callable | None = None, review: Callable | None = None,
+        review_categories: set | None = None) -> dict:
     """Ask every question in the chosen mode(s) and score the replies. *mode*: search, chat, review or all."""
     modes = ["search", "chat", "review"] if mode == "all" else [mode]
     review_categories = {"decision"} if review_categories is None else review_categories
@@ -448,7 +449,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_NoRedirect)
 
 
-def _request(url: str, timeout: float, body: Optional[dict] = None, headers: Optional[dict] = None):
+def _request(url: str, timeout: float, body: dict | None = None, headers: dict | None = None):
     h = {"Content-Type": "application/json", **(headers or {})}
     token = os.environ.get("FORGE_API_TOKEN")
     if token:
@@ -481,7 +482,7 @@ def make_callers(base_url: str, timeout: float):
     return search, answer({}, 3000), answer({"X-NeuralForge-Review": "true"}, 3000)
 
 
-def exit_code(report: dict, fail_under: Optional[float]) -> int:
+def exit_code(report: dict, fail_under: float | None) -> int:
     """0 clean, 1 errors or nothing scored or search hit rate under *fail_under*, 2 if the options cannot work."""
     summary = report["summary"]
     if fail_under is not None and "search" not in summary:
@@ -493,7 +494,7 @@ def exit_code(report: dict, fail_under: Optional[float]) -> int:
     return 0
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m forge.eval.golden", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     v = sub.add_parser("verify", help="check a question set against the knowledge folder")

@@ -8,9 +8,8 @@ via the batch upserter with PII scrubbing.
 import json
 import logging
 import re
-from typing import Optional
 
-from forge.core.utils import content_hash, now_iso, readable_text
+from forge.core.utils import readable_text
 from forge.graph.models import EdgeSource, EdgeType
 import forge.config as config
 from forge.ingest.chunker import chunk_text
@@ -183,7 +182,7 @@ def _normalize_markdown(text: str) -> list[dict]:
     return [{"role": "user", "content": text.strip(), "timestamp": None}]
 
 
-def normalize_conversation(text: str, fmt: Optional[str] = None) -> list[dict]:
+def normalize_conversation(text: str, fmt: str | None = None) -> list[dict]:
     """Normalize raw conversation text into a list of message dicts.
 
     Parameters
@@ -419,7 +418,7 @@ async def mine_conversation(
     creator: str = "conversation",
     title: str = "",
     source: str = "",
-    fmt: Optional[str] = None,
+    fmt: str | None = None,
 ) -> dict:
     """Full mining pipeline: normalize, classify, extract, scrub, ingest.
 

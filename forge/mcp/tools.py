@@ -7,7 +7,7 @@ knowledge-folder sync.  Each tool is an async function returning JSON text.
 import json
 import logging
 import math
-from typing import Any, Optional
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ def _get_guardrails():
 # Tool implementations
 # -----------------------------------------------------------------------
 
-async def search_experts(query: str, limit: int = 10, expert: Optional[str] = None) -> str:
+async def search_experts(query: str, limit: int = 10, expert: str | None = None) -> str:
     """Hybrid search (vector + BM25 + rerank) across the knowledge base."""
     from forge.core import embeddings
     from forge.core.retrieval import RetrievalUnavailable, hybrid_search
@@ -75,7 +75,7 @@ async def stats() -> str:
 async def get_context(
     query: str,
     max_tokens: int = 4000,
-    expert: Optional[str] = None,
+    expert: str | None = None,
 ) -> str:
     """Get layered context for a query (for LLM consumption)."""
     from forge.core.retrieval import make_search_fn
@@ -106,7 +106,7 @@ async def get_context(
 async def add_node(
     name: str,
     node_type: str,
-    description: Optional[str] = None,
+    description: str | None = None,
 ) -> str:
     """Add a node to the knowledge graph."""
     from forge.graph.models import NodeType
@@ -151,8 +151,8 @@ async def add_edge(
 
 async def update_edge(
     edge_id: str,
-    weight: Optional[float] = None,
-    confidence: Optional[float] = None,
+    weight: float | None = None,
+    confidence: float | None = None,
 ) -> str:
     """Update an existing edge."""
     engine = _get_engine()
@@ -185,7 +185,7 @@ async def expire_edge(edge_id: str) -> str:
 
 async def query_graph(
     query: str,
-    node_type: Optional[str] = None,
+    node_type: str | None = None,
     limit: int = 20,
 ) -> str:
     """Search nodes in the graph by name."""
@@ -211,7 +211,7 @@ async def traverse_graph(
     return json.dumps(result.model_dump())
 
 
-async def find_contradictions(topic: Optional[str] = None) -> str:
+async def find_contradictions(topic: str | None = None) -> str:
     """Find contradictions in the knowledge graph."""
     engine = _get_engine()
     if engine is None:
@@ -235,7 +235,7 @@ async def find_experts_for(topic: str) -> str:
     })
 
 
-async def graph_timeline(since: str, topic: Optional[str] = None, basis: str = "document") -> str:
+async def graph_timeline(since: str, topic: str | None = None, basis: str = "document") -> str:
     """Get edges that changed since a given date, dated by their documents by default."""
     engine = _get_engine()
     if engine is None:
@@ -304,7 +304,7 @@ async def compare_experts(a: str, b: str, topic: str, persist: bool = False) -> 
     return json.dumps(await compare_entities(a, b, topic, engine=_get_engine(), persist=persist), default=str)
 
 
-async def judge_claim(claim: str, topic: Optional[str] = None, expert: Optional[str] = None) -> str:
+async def judge_claim(claim: str, topic: str | None = None, expert: str | None = None) -> str:
     """Judge a claim against the knowledge base (supported / contradicted / insufficient)."""
     from forge.graph.analysis import judge_claim as _judge
     return json.dumps(await _judge(claim, topic=topic, expert=expert), default=str)
@@ -332,7 +332,7 @@ async def add_knowledge(
     text: str,
     entity: str,
     entity_type: str = "concept",
-    title: Optional[str] = None,
+    title: str | None = None,
 ) -> str:
     """Store a note / update about an entity in the knowledge base."""
     from forge.ingest.notes import add_note

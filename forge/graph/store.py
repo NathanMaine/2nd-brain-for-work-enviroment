@@ -9,7 +9,6 @@ import logging
 import os
 import shutil
 from datetime import datetime
-from typing import Optional
 from uuid import uuid4
 
 import pandas as pd
@@ -55,7 +54,7 @@ class GraphStore:
                   Defaults to ``data/graph``.
     """
 
-    def __init__(self, data_dir: Optional[str] = None):
+    def __init__(self, data_dir: str | None = None):
         self.data_dir = data_dir or os.environ.get("GRAPH_DATA_DIR", "data/graph")
         os.makedirs(self.data_dir, exist_ok=True)
 
@@ -178,8 +177,8 @@ class GraphStore:
         self,
         name: str,
         node_type: NodeType | str,
-        description: Optional[str] = None,
-        metadata: Optional[dict] = None,
+        description: str | None = None,
+        metadata: dict | None = None,
     ) -> Node:
         """Add a new node to the graph. Returns the created Node."""
         if isinstance(node_type, str):
@@ -203,7 +202,7 @@ class GraphStore:
         )
         return node
 
-    def get_node(self, node_id: str) -> Optional[Node]:
+    def get_node(self, node_id: str) -> Node | None:
         """Get a node by its ID. Returns None if not found."""
         mask = self.nodes_df["id"] == node_id
         matches = self.nodes_df[mask]
@@ -221,7 +220,7 @@ class GraphStore:
         self.nodes_df.loc[mask, "metadata"] = self._serialize_json(merged)
         return True
 
-    def get_node_by_name(self, name: str) -> Optional[Node]:
+    def get_node_by_name(self, name: str) -> Node | None:
         """Get a node by its exact name. Returns existing node to prevent duplicates."""
         mask = self.nodes_df["name"] == name
         matches = self.nodes_df[mask]
@@ -239,7 +238,7 @@ class GraphStore:
     def search_nodes(
         self,
         query: str,
-        node_type: Optional[NodeType | str] = None,
+        node_type: NodeType | str | None = None,
         limit: int = 20,
     ) -> list[Node]:
         """Search nodes by name substring (case-insensitive).
@@ -270,8 +269,8 @@ class GraphStore:
         weight: float = 1.0,
         confidence: float = 1.0,
         source: EdgeSource | str = EdgeSource.manual,
-        evidence: Optional[list[str]] = None,
-        metadata: Optional[dict] = None,
+        evidence: list[str] | None = None,
+        metadata: dict | None = None,
     ) -> Edge:
         """Add a new edge to the graph. Returns the created Edge."""
         if isinstance(edge_type, str):
@@ -304,7 +303,7 @@ class GraphStore:
         )
         return edge
 
-    def get_edge(self, edge_id: str) -> Optional[Edge]:
+    def get_edge(self, edge_id: str) -> Edge | None:
         """Get an edge by its ID. Returns None if not found."""
         mask = self.edges_df["id"] == edge_id
         matches = self.edges_df[mask]
@@ -312,7 +311,7 @@ class GraphStore:
             return None
         return self._row_to_edge(matches.iloc[0])
 
-    def update_edge(self, edge_id: str, **fields) -> Optional[Edge]:
+    def update_edge(self, edge_id: str, **fields) -> Edge | None:
         """Update fields on an existing edge. Returns the updated Edge or None."""
         mask = self.edges_df["id"] == edge_id
         if not mask.any():
@@ -328,7 +327,7 @@ class GraphStore:
 
         return self._row_to_edge(self.edges_df[mask].iloc[0])
 
-    def expire_edge(self, edge_id: str, valid_to: Optional[str] = None) -> Optional[Edge]:
+    def expire_edge(self, edge_id: str, valid_to: str | None = None) -> Edge | None:
         """Mark an edge as expired by setting its valid_to timestamp.
 
         Args:
@@ -349,8 +348,8 @@ class GraphStore:
     def get_edges_for_node(
         self,
         node_id: str,
-        edge_types: Optional[list[EdgeType | str]] = None,
-        as_of: Optional[str] = None,
+        edge_types: list[EdgeType | str] | None = None,
+        as_of: str | None = None,
     ) -> list[Edge]:
         """Get all edges connected to a node (as source or target).
 

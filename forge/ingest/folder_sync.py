@@ -22,7 +22,7 @@ import hashlib
 import json
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path, PurePosixPath
 from typing import Any, Optional
 
@@ -77,7 +77,7 @@ def _skip(name: str) -> bool:
     return name.startswith(".") or name.startswith("~$")
 
 
-def scan_folder(root: str, failed: Optional[set] = None) -> dict[str, dict]:
+def scan_folder(root: str, failed: set | None = None) -> dict[str, dict]:
     """Return ``{relative_posix_path: {size, mtime}}`` for supported files.
 
     Relative paths of directories and files that could not be read are added to
@@ -140,7 +140,7 @@ def _sha256(path: Path) -> str:
 
 
 def _iso(ts: float) -> str:
-    return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
+    return datetime.fromtimestamp(ts, tz=UTC).isoformat()
 
 
 def _link_document(engine, entity: str, node_type: NodeType, payload: dict) -> None:
@@ -439,10 +439,10 @@ async def _ingest_file(root: Path, rel: str, stat: dict) -> dict:
 
 async def sync_folder(
     engine,
-    root: Optional[str] = None,
-    manifest_path: Optional[str] = None,
-    check_contradictions: Optional[bool] = None,
-    background_checks: Optional[bool] = None,
+    root: str | None = None,
+    manifest_path: str | None = None,
+    check_contradictions: bool | None = None,
+    background_checks: bool | None = None,
 ) -> dict:
     """Run one incremental sync of the knowledge folder. Safe to call concurrently.
 
@@ -460,7 +460,7 @@ async def sync_folder(
         background_checks = config.CONTRADICTION_CHECK_BACKGROUND
 
     summary: dict[str, Any] = {
-        "root": root, "started_at": datetime.now(timezone.utc).isoformat(),
+        "root": root, "started_at": datetime.now(UTC).isoformat(),
         "scanned": 0, "added": 0, "updated": 0, "unchanged": 0, "deleted": 0,
         "chunks": 0, "errors": [], "contradictions": [],
     }
@@ -571,7 +571,7 @@ async def sync_folder(
 
     if check_contradictions and background_checks:
         _ensure_checker(engine, manifest_path)
-    summary["finished_at"] = datetime.now(timezone.utc).isoformat()
+    summary["finished_at"] = datetime.now(UTC).isoformat()
     _last_summary = summary
     if summary["added"] or summary["updated"] or summary["deleted"]:
         from forge.api.routes.events import publish_event
