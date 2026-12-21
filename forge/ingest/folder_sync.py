@@ -437,6 +437,95 @@ async def _ingest_file(root: Path, rel: str, stat: dict) -> dict:
     }
 
 
+async def _ingest_changes(engine, root_path: Path, current: dict, files: dict, summary: dict,
+                          check_contradictions: bool) -> None:
+    """Ingest every new or changed file in *current* (path -> stat), updating *files* and *summary*."""
+    for rel, stat in current.items():
+        prev = files.get(rel)
+        if prev and prev.get("size") == stat["size"] and prev.get("mtime") == stat["mtime"]:
+            summary["unchanged"] += 1
+            continue
+        try:
+            digest = await asyncio.to_thread(_sha256, root_path / rel)
+        except OSError as exc:
+            summary["errors"].append({"path": rel, "error": f"unreadable: {exc}"})
+            continue
+        if prev and prev.get("sha256") == digest:
+            prev.update(size=stat["size"], mtime=stat["mtime"])
+            summary["unchanged"] += 1
+            continue
+        try:
+            entry = await _ingest_file(root_path, rel, stat)
+        except Exception as exc:  # one bad file must not stop the sync
+            logger.exception("Failed to ingest %s", rel)
+            summary["errors"].append({"path": rel, "error": f"{type(exc).__name__}: {exc}"})
+            continue
+        if prev:
+            stale = set(prev.get("stale_edges", [])) | set(_detected_contradictions(engine, rel))
+            if stale:
+                entry["stale_edges"] = sorted(stale)
+        if entry["upserted"] < entry["chunks"]:
+            summary["errors"].append({"path": rel, "error": (
+                f"embedding or Qdrant upsert failed ({entry['upserted']}/{entry['chunks']} "
+                "chunks stored); will retry on the next sync")})
+            # Keep an entry with no fingerprint: it forces a retry, and lets a
+            # later deletion of the file remove the chunks that did get stored.
+            files[rel] = {**(prev or {}), **entry, "sha256": None, "size": None, "mtime": None}
+            continue
+
+        _link_document(engine, entry["entity"], NodeType(entry["entity_type"]), {
+            "source": rel, "title": entry["title"], "document_id": entry["document_id"],
+            "modified_at": entry["modified_at"], "creator": entry["entity"],
+        })
+        if check_contradictions or (prev or {}).get("check_pending"):
+            entry["check_pending"] = True  # cleared once a check completes
+        files[rel] = {**entry, "sha256": digest, "size": stat["size"], "mtime": stat["mtime"]}
+        summary["updated" if prev else "added"] += 1
+        summary["chunks"] += entry["upserted"]
+
+
+async def _remove_deleted(engine, root: str, current: dict, files: dict, failed: set[str],
+                          summary: dict) -> None:
+    """Drop the chunks and graph links of indexed files that are no longer in the folder."""
+    gone = sorted(
+        rel for rel in set(files) - set(current)
+        if not any(f == "" or rel == f or rel.startswith(f + "/") for f in failed)
+    )
+    # An empty folder is far more often an unmounted share or a wrong path
+    # than someone deleting everything.
+    if gone and not current:
+        summary["errors"].append({"path": root, "error": (
+            f"knowledge folder is empty but {len(files)} files are indexed; nothing was "
+            "removed. If this is intended, add any supported file and sync again.")})
+        gone = []
+    for rel in gone:
+        doc_id = files[rel].get("document_id") or document_id_for(f"knowledge:{rel}")
+        if not await _delete_chunks(doc_id):
+            summary["errors"].append({"path": rel, "error": (
+                "could not remove its chunks from Qdrant; will retry on the next sync")})
+            continue
+        _retire_document(engine, rel)
+        del files[rel]
+        summary["deleted"] += 1
+
+
+def _refresh_links_and_dates(engine, files: dict, summary: dict) -> bool:
+    """Rebuild the version links and document dates; True when version edges expired."""
+    expired = False
+    try:
+        expired = _link_versions(engine, list(files))  # on the loop thread, like every graph write here
+    except Exception as exc:  # version links are best effort; never lose the manifest over them
+        logger.exception("Could not update version links")
+        summary["errors"].append({"path": "version links", "error": f"{type(exc).__name__}: {exc}"})
+    versions.refresh(files)
+    try:
+        _refresh_document_dates(engine, files)
+    except Exception as exc:  # the timeline dates are best effort; never lose the manifest over them
+        logger.exception("Could not refresh document dates")
+        summary["errors"].append({"path": "document dates", "error": f"{type(exc).__name__}: {exc}"})
+    return expired
+
+
 async def sync_folder(
     engine,
     root: str | None = None,
@@ -478,84 +567,9 @@ async def sync_folder(
         for path in sorted(failed):
             summary["errors"].append({"path": path or root, "error": (
                 "could not be read; nothing under it will be removed from the index")})
-        root_path = Path(root)
-
-        for rel, stat in current.items():
-            prev = files.get(rel)
-            if prev and prev.get("size") == stat["size"] and prev.get("mtime") == stat["mtime"]:
-                summary["unchanged"] += 1
-                continue
-            try:
-                digest = await asyncio.to_thread(_sha256, root_path / rel)
-            except OSError as exc:
-                summary["errors"].append({"path": rel, "error": f"unreadable: {exc}"})
-                continue
-            if prev and prev.get("sha256") == digest:
-                prev.update(size=stat["size"], mtime=stat["mtime"])
-                summary["unchanged"] += 1
-                continue
-            try:
-                entry = await _ingest_file(root_path, rel, stat)
-            except Exception as exc:  # one bad file must not stop the sync
-                logger.exception("Failed to ingest %s", rel)
-                summary["errors"].append({"path": rel, "error": f"{type(exc).__name__}: {exc}"})
-                continue
-            if prev:
-                stale = set(prev.get("stale_edges", [])) | set(_detected_contradictions(engine, rel))
-                if stale:
-                    entry["stale_edges"] = sorted(stale)
-            if entry["upserted"] < entry["chunks"]:
-                summary["errors"].append({"path": rel, "error": (
-                    f"embedding or Qdrant upsert failed ({entry['upserted']}/{entry['chunks']} "
-                    "chunks stored); will retry on the next sync")})
-                # Keep an entry with no fingerprint: it forces a retry, and lets a
-                # later deletion of the file remove the chunks that did get stored.
-                files[rel] = {**(prev or {}), **entry, "sha256": None, "size": None, "mtime": None}
-                continue
-
-            _link_document(engine, entry["entity"], NodeType(entry["entity_type"]), {
-                "source": rel, "title": entry["title"], "document_id": entry["document_id"],
-                "modified_at": entry["modified_at"], "creator": entry["entity"],
-            })
-            if check_contradictions or (prev or {}).get("check_pending"):
-                entry["check_pending"] = True  # cleared once a check completes
-            files[rel] = {**entry, "sha256": digest, "size": stat["size"], "mtime": stat["mtime"]}
-            summary["updated" if prev else "added"] += 1
-            summary["chunks"] += entry["upserted"]
-
-        gone = sorted(
-            rel for rel in set(files) - set(current)
-            if not any(f == "" or rel == f or rel.startswith(f + "/") for f in failed)
-        )
-        # An empty folder is far more often an unmounted share or a wrong path
-        # than someone deleting everything.
-        if gone and not current:
-            summary["errors"].append({"path": root, "error": (
-                f"knowledge folder is empty but {len(files)} files are indexed; nothing was "
-                "removed. If this is intended, add any supported file and sync again.")})
-            gone = []
-        for rel in gone:
-            doc_id = files[rel].get("document_id") or document_id_for(f"knowledge:{rel}")
-            if not await _delete_chunks(doc_id):
-                summary["errors"].append({"path": rel, "error": (
-                    "could not remove its chunks from Qdrant; will retry on the next sync")})
-                continue
-            _retire_document(engine, rel)
-            del files[rel]
-            summary["deleted"] += 1
-
-        expired = False
-        try:
-            expired = _link_versions(engine, list(files))  # on the loop thread, like every graph write here
-        except Exception as exc:  # version links are best effort; never lose the manifest over them
-            logger.exception("Could not update version links")
-            summary["errors"].append({"path": "version links", "error": f"{type(exc).__name__}: {exc}"})
-        versions.refresh(files)
-        try:
-            _refresh_document_dates(engine, files)
-        except Exception as exc:  # the timeline dates are best effort; never lose the manifest over them
-            logger.exception("Could not refresh document dates")
-            summary["errors"].append({"path": "document dates", "error": f"{type(exc).__name__}: {exc}"})
+        await _ingest_changes(engine, Path(root), current, files, summary, check_contradictions)
+        await _remove_deleted(engine, root, current, files, failed, summary)
+        expired = _refresh_links_and_dates(engine, files, summary)
         if summary["deleted"] or expired:
             engine.force_reload()  # drop the expired edges from the in-memory graph
 
