@@ -167,7 +167,7 @@ def _read(root: Path, rel: str, cache: dict) -> tuple[str | None, str | None]:
         try:
             from forge.ingest.document_loader import load_document
             cache[rel] = (norm(load_document(str(path))["text"]), None)
-        except Exception as exc:  # any unreadable file is reported, not fatal
+        except Exception as exc:  # noqa: BLE001 - any unreadable file is reported, not fatal
             cache[rel] = (None, f"could not read {rel}: {type(exc).__name__}: {exc}")
     return cache[rel]
 
@@ -362,7 +362,7 @@ def run(questions: list[Question], mode: str = "search", k: int = 8,
                 if search is None:
                     raise ValueError("no search function given")
                 score = score_search(q, search(q.question, k), k)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - the error is recorded in this question's result
                 score = {"error": f"{type(exc).__name__}: {exc}", "hit": False, "rank": None,
                          "facts_missing": list(q.expected_facts), "forbidden_sources": [], "sources": []}
             score["seconds"] = round(time.time() - started, 1)
@@ -376,7 +376,7 @@ def run(questions: list[Question], mode: str = "search", k: int = 8,
                 if caller is None:
                     raise ValueError(f"no {name} function given")
                 answer = score_answer(q, caller(q.question))
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - the error is recorded in this question's result
                 answer = _failed_answer(q, exc)
             answer["seconds"] = round(time.time() - started, 1)
             result[name] = answer

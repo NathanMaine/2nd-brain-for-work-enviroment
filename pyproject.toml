@@ -14,7 +14,6 @@ select = [
 ignore = [
     # Each ignore below is a known finding that a later phase of the code-improvement plan fixes
     # by hand. Remove the line when that phase lands, so the rule starts guarding the code.
-    "BLE001",  # broad `except Exception`: triaged one by one (keep, narrow or log)
     "B905",    # zip() without strict=: needs a per-call decision, it can change behavior
     "UP042",   # str-based Enum -> StrEnum: changes how members print
     # Not a defect: FastAPI declares parameters as defaults, e.g. Header(None).

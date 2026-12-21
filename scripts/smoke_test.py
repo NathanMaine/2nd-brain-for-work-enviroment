@@ -114,7 +114,7 @@ def check(name: str, fn):
         ok, detail = fn()
     except urllib.error.URLError as exc:
         ok, detail = False, f"unreachable: {exc.reason if hasattr(exc, 'reason') else exc}"
-    except Exception as exc:  # report every failure, keep going
+    except Exception as exc:  # noqa: BLE001 - report every failure, keep going
         ok, detail = False, f"{type(exc).__name__}: {exc}"
     results.append((name, ok, detail))
     print(f"[{'PASS' if ok else 'FAIL'}] {name}: {detail}")
@@ -135,7 +135,7 @@ def servers_up():
             continue
         try:
             call(f"{url.rstrip('/')}{HEALTH_PATH}", timeout=5, model=True)
-        except Exception:
+        except Exception:  # noqa: BLE001 - any failure to answer means the service is down
             down.append(name)
     return not down, "all healthy" if not down else f"down: {', '.join(down)}"
 
