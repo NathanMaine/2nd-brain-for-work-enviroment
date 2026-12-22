@@ -257,3 +257,52 @@ class TestSearchBM25ImportFailure:
             resp = client.get("/api/search?q=machine+learning")
         assert resp.status_code == 200
 
+
+
+class TestDocumentEndpoint:
+    @staticmethod
+    def _chunk(index, text, **extra):
+        return {"id": f"p{index}", "text": text, "vector": None,
+                "payload": {"chunk_index": index, "source": "projects/alpha/plan.md", "title": "plan",
+                            "expert": "alpha", **extra}}
+
+    def test_returns_the_chunks_in_order_without_reading_vectors(self, client, monkeypatch):
+        seen = {}
+
+        def fake(document_id, *, with_vectors=True):
+            seen.update(document_id=document_id, with_vectors=with_vectors)
+            return [self._chunk(0, "first"), self._chunk(1, "second")]
+
+        monkeypatch.setattr("forge.core.qdrant_client.get_document_chunks", fake)
+        resp = client.get("/api/document", params={"document_id": "abc"})
+        assert resp.status_code == 200
+        assert resp.json() == {
+            "document_id": "abc", "source": "projects/alpha/plan.md", "title": "plan", "expert": "alpha",
+            "chunk_count": 2, "chunks": [{"chunk_index": 0, "text": "first"}, {"chunk_index": 1, "text": "second"}]}
+        assert seen == {"document_id": "abc", "with_vectors": False}
+
+    def test_unknown_document_is_404(self, client, monkeypatch):
+        monkeypatch.setattr("forge.core.qdrant_client.get_document_chunks", lambda *a, **k: [])
+        assert client.get("/api/document", params={"document_id": "nope"}).status_code == 404
+
+    def test_database_down_is_503(self, client, monkeypatch):
+        from forge.core.qdrant_client import VectorStoreUnavailable
+
+        def down(*a, **k):
+            raise VectorStoreUnavailable("vector database unreachable")
+
+        monkeypatch.setattr("forge.core.qdrant_client.get_document_chunks", down)
+        resp = client.get("/api/document", params={"document_id": "abc"})
+        assert resp.status_code == 503 and "unreachable" in resp.json()["detail"]
+
+    def test_id_is_required_and_bounded(self, client):
+        assert client.get("/api/document").status_code == 422
+        assert client.get("/api/document", params={"document_id": ""}).status_code == 422
+        assert client.get("/api/document", params={"document_id": "x" * 201}).status_code == 422
+
+    def test_needs_the_api_token_when_one_is_set(self, client, monkeypatch):
+        monkeypatch.setattr("forge.config.FORGE_API_TOKEN", "s3cret")
+        monkeypatch.setattr("forge.core.qdrant_client.get_document_chunks", lambda *a, **k: [self._chunk(0, "t")])
+        assert client.get("/api/document", params={"document_id": "abc"}).status_code == 401
+        ok = client.get("/api/document", params={"document_id": "abc"}, headers={"Authorization": "Bearer s3cret"})
+        assert ok.status_code == 200

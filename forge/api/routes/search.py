@@ -1,7 +1,8 @@
 """Search API route: hybrid retrieval (vector + BM25 + rerank) with layered context."""
+import asyncio
 import logging
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
 from forge.config import SEARCH_DEFAULT_LIMIT
 
@@ -82,3 +83,28 @@ async def search(
     if error:
         response["error"] = error
     return response
+
+
+@router.get("/document")
+async def document(document_id: str = Query(..., min_length=1, max_length=200, description="`document_id` of a search result")):
+    """Every stored chunk of one document, in order (for readers that need more than a passage).
+
+    The id comes from a search result; no file path is read.
+    """
+    from forge.core import qdrant_client
+
+    try:
+        chunks = await asyncio.to_thread(qdrant_client.get_document_chunks, document_id, with_vectors=False)
+    except qdrant_client.VectorStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail=f"Vector database unavailable: {exc}") from exc
+    if not chunks:
+        raise HTTPException(status_code=404, detail="No document with that id")
+    first = chunks[0]["payload"]
+    return {
+        "document_id": document_id,
+        "source": first.get("source", ""),
+        "title": first.get("title", ""),
+        "expert": first.get("expert", ""),
+        "chunk_count": len(chunks),
+        "chunks": [{"chunk_index": c["payload"].get("chunk_index", 0), "text": c["text"]} for c in chunks],
+    }

@@ -615,3 +615,16 @@ class TestCountChunksByExpert:
         resp.json.return_value = {"unexpected": True}
         with patch.object(qc, "_post", return_value=resp):
             assert qc.count_chunks_by_expert() is None
+
+
+def test_get_document_chunks_can_skip_vectors(monkeypatch):
+    sent = []
+
+    class Resp:
+        def raise_for_status(self): ...
+        def json(self): return {"result": {"points": [], "next_page_offset": None}}
+
+    monkeypatch.setattr(qdrant_client, "_post", lambda path, **kw: sent.append(kw["json"]) or Resp())
+    qdrant_client.get_document_chunks("d")
+    qdrant_client.get_document_chunks("d", with_vectors=False)
+    assert [body["with_vector"] for body in sent] == [True, False]

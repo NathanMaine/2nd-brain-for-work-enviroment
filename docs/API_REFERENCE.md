@@ -104,6 +104,18 @@ Response:
 (0.7/0.3); `rerank_score` is present when the reranker ran. If the embedding server is down,
 `results` is empty and `"error": "embedding server unavailable"` is added.
 
+### `GET /api/document`
+
+Every stored chunk of one document, in order, for readers that need more than a passage.
+
+| Query parameter | Description |
+| --- | --- |
+| `document_id` | required; the `document_id` of a search result (no file path is read) |
+
+Returns `document_id`, `source`, `title`, `expert`, `chunk_count` and `chunks` (`chunk_index`, `text`).
+Consecutive chunks overlap by `CHUNK_OVERLAP` characters. `404` when no document has that id; `503`
+when the vector database is unreachable.
+
 ### `POST /v1/chat/completions`
 
 OpenAI-compatible chat with automatic retrieval.

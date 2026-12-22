@@ -406,8 +406,10 @@ def delete_by_document(document_id: str) -> bool:
         return False
 
 
-def get_document_chunks(document_id: str) -> list[dict]:
+def get_document_chunks(document_id: str, *, with_vectors: bool = True) -> list[dict]:
     """Return ``{id, text, vector, payload}`` for every chunk of a document (ordered).
+
+    ``with_vectors=False`` skips the vectors (``vector`` is None): far less data to read.
 
     Scroll pages come in point id order, so all of them are read before
     sorting. Vectors are ``array("f")``: a list of floats is eight times larger.
@@ -415,7 +417,7 @@ def get_document_chunks(document_id: str) -> list[dict]:
     body = {
         "limit": 256,
         "with_payload": True,
-        "with_vector": True,
+        "with_vector": with_vectors,
         "filter": {"must": [{"key": "document_id", "match": {"value": document_id}}]},
     }
     out = []

@@ -8,6 +8,10 @@
 - Failure is safe: a timeout, an HTTP 429 or 5xx (3 tries), a reply that is not a score, or the `JUDGE_DEADLINE` (25 s) makes that search keep the keyword-blend order, with no partial scores. Three searches in a row that hit the deadline or could not reach the server pause the judge for 60 s. A reply the model gives that is not a score does not pause it for other searches. Scores are kept in memory only, never on disk. The conflict check, review and discovery do not use the judge.
 - Cost: a search takes longer the first time (repeats are served from memory), because each of up to 30 passages is one short model call, sharing the chat server with answers being written.
 
+### Added (read a whole document)
+
+- `GET /api/document?document_id=...` returns every stored chunk of a document in order. Search returns passages only; a reader such as a research agent needs the surrounding text. It takes the `document_id` from a search result, so no file path is read, and it needs the API token when one is set. `qdrant_client.get_document_chunks` gains `with_vectors=False` (default unchanged) so this route does not read the vectors.
+
 ### Changed (code quality pass)
 
 - Lint and CI: `ruff check .` (rules in `pyproject.toml`) and the full test suite run on every push to `main` and on pull requests (`.github/workflows/ci.yml`).
