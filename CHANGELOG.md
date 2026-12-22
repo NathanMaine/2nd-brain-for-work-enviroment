@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.2.0 (2026-12-21)
+
+Compared with the code at tag `before-quality-pass` (the last commit before the quality pass): stored data, document ids and the index are unchanged, so nothing needs re-indexing. New features are additive or off by default (`GET /api/document` is a new read-only route; `RERANK_BACKEND` stays `cross-encoder`). The one removal is the blog scraper (see below). To run the previous code, check out the `before-quality-pass` tag.
+
 ### Added (judge reranker: the chat model picks the passages that answer the question)
 
 - New `RERANK_BACKEND=judge` (default `cross-encoder`, so nothing changes unless you set it). Search and chat then take a larger candidate pool (`JUDGE_CANDIDATES`, 100 instead of 30), drop old versions, and ask your chat model to rate the first `JUDGE_MAX_PASSAGES` (30) current passages 0 to 9 for how well each answers the question. The model sometimes writes "Score: 7" rather than "7", so the score is read at the first of the first 5 generated tokens that holds a digit; a reply with no digit there counts as unusable. Passages are ordered by the whole-number score and the existing keyword-blend order breaks ties, because the model rates how well a passage answers, not how authoritative its document is. Old versions are never rated and always come last. It needs no rerank server.
